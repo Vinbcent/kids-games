@@ -33,7 +33,7 @@
 <div class="tbtn" id="tA">A</div>
 
 <div id="title">
-  <img src="pic/opt/CH010.webp?v=3" alt="" style="height:19vmin" onerror="this.style.display='none'">
+  <img src="pic/opt/CH010.webp?v=4" alt="" style="height:19vmin" onerror="this.style.display='none'">
   <h1>彩虹鯊魚大冒險</h1>
   <p>幫小鯊魚把 12 片顏色貼回來。<br>🙌 手舉高往上游、手放下往下游　👣 左右走動前進後退</p>
   <div class="keys">
@@ -71,7 +71,7 @@ if (typeof Image !== 'undefined') for (const id of ['CH003', 'CH010', 'CH011', '
     if (id === 'CH010') VAR.CH010k = tint(im, 'brightness(0.32) saturate(0.4)');                                        // 被墨汁噴黑
     if (id === 'EN003') VAR.fish = [im, tint(im, 'hue-rotate(60deg)'), tint(im, 'hue-rotate(150deg)'), tint(im, 'hue-rotate(320deg)')];
   };
-  im.src = 'pic/opt/' + id + '.webp?v=3';
+  im.src = 'pic/opt/' + id + '.webp?v=4';
 }
 function spr(im, h) { const w = h * (im.width / im.height); g.drawImage(im, -w / 2, -h / 2, w, h); }   // 以高度為準、畫在原點正中央
 

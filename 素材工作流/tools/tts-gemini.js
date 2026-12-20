@@ -14,7 +14,7 @@ const fs = require('fs'), path = require('path'), os = require('os'), { execSync
 const [,, linesPath, outDir, voiceArg] = process.argv;
 if (!linesPath || !outDir) { console.error('用法: node tts-gemini.js <lines.json> <輸出資料夾> [voice]'); process.exit(1); }
 const VOICE = voiceArg || 'Zephyr';
-const MODELS = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];   // 先新後舊，前者不存在就退回
+const MODELS = ['gemini-3.8-flash-tts', 'gemini-3.1-flash-tts-preview'];   // 先新後舊，前者不存在或 429 就退回（2026-12-20 實測 3.8 免費級可用）
 
 let key = process.env.GEMINI_API_KEY;
 if (!key) { const f = path.join(os.homedir(), '.gemini_api_key'); if (fs.existsSync(f)) key = fs.readFileSync(f, 'utf8').trim(); }

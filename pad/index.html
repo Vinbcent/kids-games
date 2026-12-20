@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>遙控器</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #10202c; color: #fff; font-family: system-ui, "Noto Sans TC", sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #join { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4vmin; text-align: center; }
+  #join h1 { font-size: 6vmin; margin: 0; }
+  #code { font-size: 9vmin; width: 5em; text-align: center; border-radius: 2vmin; border: 0; padding: 1.5vmin; letter-spacing: .3em; text-transform: uppercase; }
+  #go { font-size: 5vmin; padding: 3vmin 8vmin; border: 0; border-radius: 3vmin; background: #2fbf8f; color: #04281c; font-weight: 700; }
+  #msg { font-size: 3.2vmin; opacity: .8; min-height: 1.2em; }
+  #pad { display: none; position: fixed; inset: 0; }
+  .btn { position: absolute; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #fff; font-size: 14vmin; }
+  .btn.on { filter: brightness(1.5); transform: scale(.94); }
+  #padA { background: #2fbf8f; width: 44vmin; height: 44vmin; right: 6vmin; bottom: 8vmin; }
+  #padB { background: #ff8a3d; width: 32vmin; height: 32vmin; right: 54vmin; bottom: 30vmin; }
+  #padL, #padR { background: #3b6ea5; width: 26vmin; height: 26vmin; bottom: 14vmin; font-size: 11vmin; }
+  #padL { left: 5vmin; } #padR { left: 35vmin; }
+  #info { position: absolute; left: 0; right: 0; top: 2vmin; text-align: center; font-size: 3.5vmin; opacity: .8; }
+</style>
+</head>
+<body>
+<div id="join">
+  <h1>輸入電視上的代碼</h1>
+  <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters">
+  <button id="go">連線</button>
+  <div id="msg">手機橫著拿比較好按</div>
+</div>
+<div id="pad">
+  <div id="info">連線中…</div>
+  <div class="btn" id="padL">◀</div>
+  <div class="btn" id="padR">▶</div>
+  <div class="btn" id="padB">B</div>
+  <div class="btn" id="padA">A</div>
+</div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const PEER_PREFIX = 'inputlab-7f3k-';
+
+function start(code) {
+  $('join').style.display = 'none'; $('pad').style.display = 'block';
+  const info = $('info');
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+  let conn = null, peer = null, retry = 0;
+  const send = m => { if (conn && conn.open) conn.send(m); };
+  function connect() {
+    peer = new Peer();
+    peer.on('open', () => {
+      conn = peer.connect(PEER_PREFIX + code, { reliable: false });
+      conn.on('open', () => { retry = 0; info.textContent = '已連線 ' + code; });
+      conn.on('close', again);
+    });
+    peer.on('error', e => { info.textContent = '連不上（' + e.type + '），重試中…'; again(); });
+  }
+  function again() { if (retry++ > 20) { info.textContent = '斷線了，重新整理再連一次'; return; } try { peer.destroy(); } catch (e) {} setTimeout(connect, 1500); }
+  connect();
+
+  for (const [id, b] of [['padA', 'A'], ['padB', 'B'], ['padL', 'L'], ['padR', 'R']]) {
+    const el = $(id);
+    const down = ev => { ev.preventDefault(); el.classList.add('on'); send({ t: 'd', b }); if (navigator.vibrate) navigator.vibrate(15); };
+    const up = ev => { ev.preventDefault(); el.classList.remove('on'); send({ t: 'u', b }); };
+    el.addEventListener('pointerdown', down); el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', up);
+  }
+  let lastShake = 0;
+  window.addEventListener('devicemotion', ev => {
+    const a = ev.acceleration; if (!a || a.x == null) return;
+    const now = performance.now();
+    if (Math.hypot(a.x, a.y, a.z) > 18 && now - lastShake > 350) { lastShake = now; send({ t: 'shake' }); }
+  });
+}
+$('go').onclick = () => { const c = $('code').value.trim().toUpperCase(); if (c.length === 4) start(c); else $('msg').textContent = '代碼是四個英文字母'; };
+const pre = new URLSearchParams(location.search).get('c'); if (pre) start(pre.toUpperCase());
+</script>
+</body>
+</html>

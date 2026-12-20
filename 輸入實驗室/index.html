@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>輸入實驗室</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #10202c; color: #fff; font-family: system-ui, "Noto Sans TC", sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  video#cam { position: fixed; right: 1.5vmin; bottom: 1.5vmin; width: 22vmin; transform: scaleX(-1); border-radius: 1.5vmin; opacity: .85; display: none; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vmin; background: #10202c; z-index: 10; text-align: center; padding: 4vmin; box-sizing: border-box; }
+  .screen h1 { font-size: 7vmin; margin: 0; }
+  .screen p { font-size: 3.2vmin; margin: 0; opacity: .8; max-width: 90vw; line-height: 1.5; }
+  button.big { font-size: 4.5vmin; padding: 3vmin 6vmin; border: 0; border-radius: 3vmin; background: #2fbf8f; color: #062; font-weight: 700; color: #04281c; }
+  button.big.alt { background: #ffb347; color: #3a2200; }
+  input#code { font-size: 8vmin; width: 5em; text-align: center; border-radius: 2vmin; border: 0; padding: 1.5vmin; letter-spacing: .3em; text-transform: uppercase; }
+  /* 遙控器畫面 */
+  #pad { display: none; position: fixed; inset: 0; z-index: 20; background: #10202c; }
+  #pad .btn { position: absolute; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #fff; font-size: 14vmin; }
+  #pad .btn.on { filter: brightness(1.5); transform: scale(.94); }
+  #padA { background: #2fbf8f; width: 44vmin; height: 44vmin; right: 6vmin; bottom: 8vmin; }
+  #padB { background: #ff8a3d; width: 32vmin; height: 32vmin; right: 54vmin; bottom: 30vmin; }
+  #padL, #padR { background: #3b6ea5; width: 26vmin; height: 26vmin; bottom: 14vmin; font-size: 11vmin !important; }
+  #padL { left: 5vmin; } #padR { left: 35vmin; }
+  #padInfo { position: absolute; left: 0; right: 0; top: 2vmin; text-align: center; font-size: 3.5vmin; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<video id="cam" playsinline muted></video>
+
+<div class="screen" id="home">
+  <h1>🧪 輸入實驗室</h1>
+  <p>這台放電視上方當主機，另一支手機或藍牙手把當按鈕。</p>
+  <button class="big" id="btnHost">這台是主機（開鏡頭）</button>
+  <button class="big alt" id="btnHostNoCam">主機，不開鏡頭</button>
+  <button class="big alt" id="btnCtl">這台當遙控器</button>
+</div>
+
+<div class="screen" id="join" style="display:none">
+  <h1>輸入電視上的代碼</h1>
+  <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters">
+  <button class="big" id="btnJoin">連線</button>
+  <p id="joinMsg"></p>
+</div>
+
+<div id="pad">
+  <div id="padInfo">連線中…</div>
+  <div class="btn" id="padL">◀</div>
+  <div class="btn" id="padR">▶</div>
+  <div class="btn" id="padB">B</div>
+  <div class="btn" id="padA">A</div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const PEER_PREFIX = 'inputlab-7f3k-';
+const qs = new URLSearchParams(location.search);
+
+/* =====================================================================
+   一、遙控器模式（另一支手機）
+   ===================================================================== */
+function startController(code) {
+  $('home').style.display = 'none'; $('join').style.display = 'none'; $('pad').style.display = 'block';
+  const info = $('padInfo');
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+  const peer = new Peer();
+  let conn = null;
+  const send = m => { if (conn && conn.open) conn.send(m); };
+  peer.on('open', () => {
+    conn = peer.connect(PEER_PREFIX + code, { reliable: false });
+    conn.on('open', () => { info.textContent = '已連線 ' + code + '　搖一搖也算一個動作'; });
+    conn.on('data', m => { if (m && m.t === 'ping') send({ t: 'pong', id: m.id }); });
+    conn.on('close', () => { info.textContent = '斷線了，重新整理再連一次'; });
+  });
+  peer.on('error', e => { info.textContent = '連不上：' + e.type; });
+
+  for (const [id, b] of [['padA', 'A'], ['padB', 'B'], ['padL', 'L'], ['padR', 'R']]) {
+    const el = $(id);
+    const down = ev => { ev.preventDefault(); el.classList.add('on'); send({ t: 'd', b }); if (navigator.vibrate) navigator.vibrate(15); };
+    const up = ev => { ev.preventDefault(); el.classList.remove('on'); send({ t: 'u', b }); };
+    el.addEventListener('pointerdown', down); el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', up);
+  }
+  // 搖一搖：加速度尖峰（扣掉重力後）
+  let lastShake = 0;
+  window.addEventListener('devicemotion', ev => {
+    const a = ev.acceleration; if (!a || a.x == null) return;
+    const mag = Math.hypot(a.x, a.y, a.z);
+    const now = performance.now();
+    if (mag > 18 && now - lastShake > 350) { lastShake = now; send({ t: 'shake', v: Math.round(mag) }); }
+  });
+  // 傾斜：左右歪當類比搖桿
+  let lastTilt = 0;
+  window.addEventListener('deviceorientation', ev => {
+    const now = performance.now(); if (now - lastTilt < 50 || ev.beta == null) return; lastTilt = now;
+    const land = (screen.orientation && screen.orientation.type.startsWith('landscape'));
+    const deg = land ? ev.beta * (screen.orientation.angle === 270 ? -1 : 1) : ev.gamma;
+    send({ t: 'tilt', v: Math.max(-1, Math.min(1, deg / 35)) });
+  });
+}
+
+/* =====================================================================
+   二、主機模式
+   ===================================================================== */
+const cv = $('game'), g = cv.getContext('2d');
+let W = 0, H = 0, U = 1;
+function resize() { const d = Math.min(2, devicePixelRatio || 1); W = cv.width = innerWidth * d; H = cv.height = innerHeight * d; U = Math.min(W, H) / 100; }
+addEventListener('resize', resize); resize();
+
+/* ---- One Euro 濾波：慢動作時壓抖動、快動作時不拖尾 ---- */
+class OneEuro {
+  constructor(minCut = 1.2, beta = 0.02) { this.minCut = minCut; this.beta = beta; this.x = null; this.dx = 0; this.t = 0; }
+  static a(cut, dt) { const r = 2 * Math.PI * cut * dt; return r / (r + 1); }
+  reset() { this.x = null; }
+  f(v, tMs) {
+    if (this.x == null) { this.x = v; this.t = tMs; return v; }
+    const dt = Math.max(1e-3, (tMs - this.t) / 1000); this.t = tMs;
+    const dx = (v - this.x) / dt, ad = OneEuro.a(1, dt);
+    this.dx += (dx - this.dx) * ad;
+    const cut = this.minCut + this.beta * Math.abs(this.dx) * 100;
+    this.x += (v - this.x) * OneEuro.a(cut, dt);
+    return this.x;
+  }
+}
+
+/* ---- 統一輸入層：不管來源是什麼，遊戲只看這一包 ---- */
+const IN = {
+  bodyX: null,            // 0~1，身體左右位置（已濾波、已鏡像）；沒看到人是 null
+  stick: 0,               // -1~1，搖桿／方向鍵／傾斜
+  held: { A: false, B: false },
+  pressed: { A: false, B: false, SHAKE: false },   // 這一幀剛按下（遊戲讀完會清掉）
+  cursor: null,           // {x,y,rx,ry} 手腕游標：濾波後與原始值
+  src: { pose: false, pad: '', remote: false, key: false },
+  stats: { poseFps: 0, shoulderW: 0, remotePing: null, shakeV: 0, pressA: 0, pressB: 0, lastBtnSrc: '' },
+};
+const raw = { key: { A: false, B: false, L: false, R: false }, rem: { A: false, B: false, L: false, R: false }, pad: { A: false, B: false, x: 0 }, tilt: 0, tiltT: 0 };
+let prevHeld = { A: false, B: false };
+
+addEventListener('keydown', e => { const k = keyMap(e.code); if (k) { raw.key[k] = true; IN.src.key = true; e.preventDefault(); } });
+addEventListener('keyup', e => { const k = keyMap(e.code); if (k) raw.key[k] = false; });
+function keyMap(c) { return { Space: 'A', KeyZ: 'A', ArrowUp: 'A', KeyX: 'B', ArrowLeft: 'L', ArrowRight: 'R' }[c]; }
+
+let padNameShown = '';
+function pollGamepad() {
+  raw.pad.A = raw.pad.B = false; raw.pad.x = 0; IN.src.pad = '';
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const p of pads) {
+    if (!p || !p.connected) continue;
+    IN.src.pad = p.id.slice(0, 28);
+    const b = i => p.buttons[i] && p.buttons[i].pressed;
+    // 標準配置：0=下鍵(A) 1=右鍵(B) 2=左鍵 3=上鍵；肩鍵也算，小手怎麼抓都按得到
+    if (b(0) || b(3) || b(5) || b(7)) raw.pad.A = true;
+    if (b(1) || b(2) || b(4) || b(6)) raw.pad.B = true;
+    let x = Math.abs(p.axes[0] || 0) > 0.25 ? p.axes[0] : 0;
+    if (b(14)) x = -1; if (b(15)) x = 1;
+    if (x) raw.pad.x = x;
+  }
+}
+function gatherInput() {
+  pollGamepad();
+  const A = raw.key.A || raw.rem.A || raw.pad.A, B = raw.key.B || raw.rem.B || raw.pad.B;
+  if (A && !prevHeld.A) { IN.pressed.A = true; IN.stats.pressA++; IN.stats.lastBtnSrc = raw.pad.A ? '手把' : raw.rem.A ? '遙控手機' : '鍵盤'; }
+  if (B && !prevHeld.B) { IN.pressed.B = true; IN.stats.pressB++; IN.stats.lastBtnSrc = raw.pad.B ? '手把' : raw.rem.B ? '遙控手機' : '鍵盤'; }
+  IN.held.A = A; IN.held.B = B; prevHeld = { A, B };
+  let s = raw.pad.x;
+  if (!s) s = (raw.key.R || raw.rem.R ? 1 : 0) - (raw.key.L || raw.rem.L ? 1 : 0);
+  if (!s && performance.now() - raw.tiltT < 300 && Math.abs(raw.tilt) > 0.25) s = raw.tilt;
+  IN.stick = s;
+}
+
+/* ---- 遙控手機的接收端 ---- */
+let roomCode = '';
+function startRemoteHost() {
+  if (typeof Peer === 'undefined') return;
+  roomCode = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join('');
+  const peer = new Peer(PEER_PREFIX + roomCode);
+  peer.on('connection', conn => {
+    IN.src.remote = true;
+    const pings = new Map(); let pid = 0;
+    const iv = setInterval(() => { if (conn.open) { pings.set(++pid, performance.now()); conn.send({ t: 'ping', id: pid }); } }, 1000);
+    conn.on('data', m => {
+      if (!m) return;
+      if (m.t === 'd') raw.rem[m.b] = true;
+      else if (m.t === 'u') raw.rem[m.b] = false;
+      else if (m.t === 'shake') { IN.pressed.SHAKE = true; IN.stats.shakeV = m.v; }
+      else if (m.t === 'tilt') { raw.tilt = m.v; raw.tiltT = performance.now(); }
+      else if (m.t === 'pong' && pings.has(m.id)) { IN.stats.remotePing = Math.round(performance.now() - pings.get(m.id)); pings.delete(m.id); }
+    });
+    conn.on('close', () => { IN.src.remote = false; clearInterval(iv); raw.rem = { A: false, B: false, L: false, R: false }; });
+  });
+  peer.on('error', () => { roomCode = ''; });
+}
+
+/* ---- 骨架偵測（與遊戲10 同一套：full 模型、0.3 閾值、智慧變焦、丟失重置）---- */
+const video = $('cam');
+let poseLandmarker = null, lastVideoTime = -1, lastSeen = 0, zoomBox = null;
+const zoomCanvas = document.createElement('canvas'), zoomCtx = zoomCanvas.getContext('2d');
+const fX = new OneEuro(1.0, 0.03), fCx = new OneEuro(1.2, 0.04), fCy = new OneEuro(1.2, 0.04);
+let rawBodyX = null, poseTimes = [];
+let camMsg = '';
+
+async function setupPose() {
+  camMsg = '正在啟動鏡頭…';
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  video.srcObject = stream; await new Promise(r => video.onloadedmetadata = r); await video.play();
+  video.style.display = 'block';
+  camMsg = '正在載入 AI 模型…';
+  const { PoseLandmarker, FilesetResolver } = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
+  const vision = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+    baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task', delegate: 'GPU' },
+    runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3, minTrackingConfidence: 0.3,
+  });
+  camMsg = '';
+}
+
+function trackFrame() {
+  const nowT = performance.now();
+  if (poseLandmarker && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+    if (zoomBox && nowT - lastSeen > 1200) zoomBox = null;
+    const zb = zoomBox; let result = null;
+    try {
+      if (zb) { zoomCanvas.width = vw; zoomCanvas.height = vh; zoomCtx.drawImage(video, zb.x * vw, zb.y * vh, zb.w * vw, zb.h * vh, 0, 0, vw, vh); result = poseLandmarker.detectForVideo(zoomCanvas, nowT); }
+      else result = poseLandmarker.detectForVideo(video, nowT);
+    } catch (e) {}
+    const lm = result && result.landmarks && result.landmarks[0];
+    if (lm) {
+      lastSeen = nowT; poseTimes.push(nowT); while (poseTimes.length && nowT - poseTimes[0] > 1000) poseTimes.shift();
+      if (zb) for (const p of lm) { p.x = zb.x + p.x * zb.w; p.y = zb.y + p.y * zb.h; }
+      let minX = 1, minY = 1, maxX = 0, maxY = 0;
+      for (const p of lm) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
+      const s = Math.min(1, Math.max(0.45, Math.max(maxX - minX, maxY - minY) * 2.4));
+      const bx = Math.min(1 - s, Math.max(0, (minX + maxX) / 2 - s / 2)), by = Math.min(1 - s, Math.max(0, (minY + maxY) / 2 - s / 2));
+      if (!zoomBox) zoomBox = { x: bx, y: by, w: s, h: s };
+      else { zoomBox.x += (bx - zoomBox.x) * 0.12; zoomBox.y += (by - zoomBox.y) * 0.12; zoomBox.w += (s - zoomBox.w) * 0.12; zoomBox.h += (s - zoomBox.h) * 0.12; }
+
+      const cx = 1 - (lm[11].x + lm[12].x) / 2;
+      IN.stats.shoulderW = Math.abs(lm[11].x - lm[12].x);
+      rawBodyX = Math.max(0, Math.min(1, (cx - 0.2) / 0.6));     // 站在畫面中間六成就能走完全場
+      IN.bodyX = fX.f(rawBodyX, nowT);
+      // 手腕游標：取舉得比較高、看得清楚的那隻手
+      const pick = [15, 16].filter(i => (lm[i].visibility ?? 1) >= 0.5).sort((a, b) => lm[a].y - lm[b].y)[0];
+      if (pick != null) { const rx = 1 - lm[pick].x, ry = lm[pick].y; IN.cursor = { rx, ry, x: fCx.f(rx, nowT), y: fCy.f(ry, nowT) }; }
+      else { IN.cursor = null; fCx.reset(); fCy.reset(); }
+    }
+  }
+  if (nowT - lastSeen > 700) { IN.bodyX = null; IN.cursor = null; rawBodyX = null; fX.reset(); fCx.reset(); fCy.reset(); }
+  IN.src.pose = IN.bodyX != null;
+  IN.stats.poseFps = poseTimes.length;
+}
+
+/* =====================================================================
+   三、試玩小遊戲：身體走位，A 跳過滾球，B 往上射泡泡打氣球
+   ===================================================================== */
+const S = { x: 0.5, y: 0, vy: 0, spin: 0, balls: [], balloons: [], shots: [], pops: [], t: 0, nextBall: 2, nextBalloon: 1, score: { jump: 0, hit: 0, bonk: 0 }, shotCool: 0, face: 1 };
+const GROUND = 0.78;
+
+function update(dt) {
+  S.t += dt;
+  // 走位：看得到人就用身體，否則用搖桿／方向鍵
+  if (IN.bodyX != null) { const nx = 0.08 + IN.bodyX * 0.84; if (Math.abs(nx - S.x) > 0.002) S.face = nx > S.x ? 1 : -1; S.x += (nx - S.x) * Math.min(1, dt * 14); }
+  else if (IN.stick) { S.x = Math.max(0.08, Math.min(0.92, S.x + IN.stick * dt * 0.55)); S.face = IN.stick > 0 ? 1 : -1; }
+  // A 或搖一搖＝跳
+  if ((IN.pressed.A || IN.pressed.SHAKE) && S.y === 0) S.vy = 1.55;
+  if (S.y > 0 || S.vy > 0) { S.y += S.vy * dt; S.vy -= 4.2 * dt; if (S.y <= 0) { S.y = 0; S.vy = 0; } }
+  // B＝射泡泡
+  S.shotCool -= dt;
+  if (IN.pressed.B && S.shotCool <= 0) { S.shots.push({ x: S.x, y: GROUND - 0.16 - S.y * 0.3, r: 0.02 }); S.shotCool = 0.18; }
+  IN.pressed.A = IN.pressed.B = IN.pressed.SHAKE = false;
+  if (S.spin > 0) S.spin = Math.max(0, S.spin - dt);
+
+  // 滾球
+  S.nextBall -= dt;
+  if (S.nextBall <= 0) { const dir = Math.random() < 0.5 ? 1 : -1; S.balls.push({ x: dir > 0 ? -0.06 : 1.06, dir, passed: false, hit: false }); S.nextBall = 3.2 + Math.random() * 2; }
+  for (const b of S.balls) {
+    b.x += b.dir * dt * 0.22;
+    const near = Math.abs(b.x - S.x) < 0.055;
+    if (near && !b.hit && !b.passed) {
+      if (S.y > 0.07) { b.passed = true; S.score.jump++; S.pops.push({ x: S.x, y: GROUND - 0.3, t: 0, txt: '👍' }); }
+      else if (S.spin <= 0) { b.hit = true; S.score.bonk++; S.spin = 1.1; S.vy = 1.1; S.y = 0.001; }
+    }
+  }
+  S.balls = S.balls.filter(b => b.x > -0.1 && b.x < 1.1);
+
+  // 氣球
+  S.nextBalloon -= dt;
+  if (S.nextBalloon <= 0 && S.balloons.length < 4) { const dir = Math.random() < 0.5 ? 1 : -1; S.balloons.push({ x: dir > 0 ? -0.05 : 1.05, y: 0.14 + Math.random() * 0.22, dir, hue: Math.random() * 360 | 0, ph: Math.random() * 6 }); S.nextBalloon = 1.6 + Math.random() * 1.6; }
+  for (const b of S.balloons) b.x += b.dir * dt * 0.09;
+  S.balloons = S.balloons.filter(b => b.x > -0.1 && b.x < 1.1);
+  for (const s of S.shots) {
+    s.y -= dt * 0.9;
+    for (const b of S.balloons) if (!b.dead && Math.hypot((b.x - s.x) * (W / H), b.y - s.y) < 0.075) { b.dead = s.dead = true; S.score.hit++; S.pops.push({ x: b.x, y: b.y, t: 0, txt: '💥' }); }
+  }
+  S.shots = S.shots.filter(s => !s.dead && s.y > -0.05);
+  S.balloons = S.balloons.filter(b => !b.dead);
+  for (const p of S.pops) p.t += dt; S.pops = S.pops.filter(p => p.t < 0.7);
+}
+
+function draw() {
+  g.clearRect(0, 0, W, H);
+  const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#bfe3f2'); sky.addColorStop(1, '#e9f6ef');
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#8fc79a'; g.fillRect(0, GROUND * H, W, H);
+  g.fillStyle = '#7ab587'; g.fillRect(0, GROUND * H, W, 1.2 * U);
+
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const b of S.balloons) {
+    const y = (b.y + Math.sin(S.t * 2 + b.ph) * 0.012) * H;
+    g.strokeStyle = '#789'; g.lineWidth = 0.3 * U; g.beginPath(); g.moveTo(b.x * W, y + 5 * U); g.lineTo(b.x * W, y + 11 * U); g.stroke();
+    g.fillStyle = `hsl(${b.hue} 60% 68%)`; g.beginPath(); g.ellipse(b.x * W, y, 4.4 * U, 5.4 * U, 0, 0, 7); g.fill();
+  }
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.strokeStyle = '#6bb'; g.lineWidth = 0.4 * U;
+  for (const s of S.shots) { g.beginPath(); g.arc(s.x * W, s.y * H, 1.8 * U, 0, 7); g.fill(); g.stroke(); }
+  for (const b of S.balls) {
+    const bx = b.x * W, by = GROUND * H - 3.2 * U;
+    g.save(); g.translate(bx, by); g.rotate(b.x * 40 * b.dir);
+    g.fillStyle = b.passed ? '#c9c9c9' : '#e0795b'; g.beginPath(); g.arc(0, 0, 3.2 * U, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(-0.5 * U, -3.2 * U, U, 6.4 * U); g.restore();
+  }
+  // 主角：一顆有臉的圓球
+  const px = S.x * W, py = GROUND * H - 6 * U - S.y * H * 0.3;
+  g.fillStyle = 'rgba(0,0,0,.15)'; g.beginPath(); g.ellipse(px, GROUND * H + 0.6 * U, (6 - S.y * 12) * U, 1.2 * U, 0, 0, 7); g.fill();
+  g.save(); g.translate(px, py); g.rotate(S.spin > 0 ? (1.1 - S.spin) * 17 : 0); g.scale(S.face, 1);
+  g.fillStyle = '#ffd166'; g.beginPath(); g.arc(0, 0, 6 * U, 0, 7); g.fill();
+  g.fillStyle = '#333'; g.beginPath(); g.arc(1.6 * U, -1.2 * U, 0.9 * U, 0, 7); g.arc(4 * U, -1.2 * U, 0.9 * U, 0, 7); g.fill();
+  g.strokeStyle = '#333'; g.lineWidth = 0.6 * U; g.beginPath();
+  if (S.spin > 0) g.arc(2.8 * U, 2.4 * U, 1.2 * U, 0, 7); else g.arc(2.8 * U, 1.2 * U, 2 * U, 0.2, 2.6);
+  g.stroke(); g.restore();
+  g.font = `${7 * U}px system-ui`;
+  for (const p of S.pops) { g.globalAlpha = 1 - p.t / 0.7; g.fillText(p.txt, p.x * W, (p.y - p.t * 0.08) * H); } g.globalAlpha = 1;
+
+  // 手腕游標：紅點＝原始值，綠圈＝濾波後（看兩者差多少就知道濾波有沒有用）
+  if (IN.cursor) {
+    g.fillStyle = 'rgba(230,60,60,.8)'; g.beginPath(); g.arc(IN.cursor.rx * W, IN.cursor.ry * H, 0.9 * U, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(30,170,110,.9)'; g.lineWidth = 0.7 * U; g.beginPath(); g.arc(IN.cursor.x * W, IN.cursor.y * H, 3 * U, 0, 7); g.stroke();
+  }
+
+  // 計分
+  g.fillStyle = '#1d3b4a'; g.font = `700 ${4.2 * U}px system-ui`; g.textAlign = 'center';
+  g.fillText(`跳過 ${S.score.jump}　　打中 ${S.score.hit}　　撞到 ${S.score.bonk}`, W / 2, 5 * U);
+
+  // 讀數面板（給大人看）
+  const L = [
+    `身體：${IN.src.pose ? `看到了　${IN.stats.poseFps} 次/秒　肩寬 ${IN.stats.shoulderW.toFixed(2)}${IN.stats.shoulderW > 0.28 ? '　⚠ 太近' : ''}` : (camMsg || (poseLandmarker ? '沒看到人' : '未開鏡頭'))}`,
+    `手把：${IN.src.pad || '未連線（配對後按任一鍵）'}`,
+    `遙控手機：${IN.src.remote ? `已連線　延遲 ${IN.stats.remotePing ?? '…'} ms` : (roomCode ? `代碼 ${roomCode}` : '無法建立')}`,
+    `A 按了 ${IN.stats.pressA} 次　B 按了 ${IN.stats.pressB} 次　${IN.stats.lastBtnSrc ? '最近來自' + IN.stats.lastBtnSrc : ''}`,
+    `走位來源：${IN.src.pose ? '身體' : IN.stick ? '搖桿／方向鍵／傾斜' : '—'}`,
+  ];
+  g.font = `${2.5 * U}px system-ui`; g.textAlign = 'left';
+  g.fillStyle = 'rgba(16,32,44,.72)'; g.fillRect(1.5 * U, 9 * U, 62 * U, (L.length * 3.6 + 2) * U);
+  g.fillStyle = '#fff'; L.forEach((s, i) => g.fillText(s, 3 * U, (11.8 + i * 3.6) * U));
+  g.fillStyle = '#1d3b4a'; g.textAlign = 'center'; g.font = `${2.8 * U}px system-ui`;
+  g.fillText('左右走動閃球　·　A＝跳　·　B＝射泡泡　·　撞到會轉圈', W / 2, H - 4 * U);
+}
+
+let lastT = 0, running = false;
+function loop(t) {
+  const dt = Math.min(0.05, (t - lastT) / 1000 || 0); lastT = t;
+  trackFrame(); gatherInput(); update(dt); draw();
+  requestAnimationFrame(loop);
+}
+// 測試勾子：不靠 rAF 推進（背景分頁也能驗證）
+window.__step = (ms, keys = {}) => { Object.assign(raw.key, keys); let left = ms; while (left > 0) { gatherInput(); update(1 / 60); left -= 1000 / 60; } draw(); return window.__state(); };
+window.__state = () => ({ x: +S.x.toFixed(3), y: +S.y.toFixed(3), score: { ...S.score }, balls: S.balls.length, balloons: S.balloons.length, shots: S.shots.length, pressA: IN.stats.pressA, pressB: IN.stats.pressB, room: roomCode });
+
+async function startHost(withCam) {
+  $('home').style.display = 'none';
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+  startRemoteHost();
+  if (!running) { running = true; requestAnimationFrame(loop); }
+  if (withCam) { try { await setupPose(); } catch (e) { camMsg = '鏡頭啟動失敗：' + (e.name || e.message); } }
+}
+
+$('btnHost').onclick = () => startHost(true);
+$('btnHostNoCam').onclick = () => startHost(false);
+$('btnCtl').onclick = () => { $('home').style.display = 'none'; $('join').style.display = 'flex'; $('code').focus(); };
+$('btnJoin').onclick = () => { const c = $('code').value.trim().toUpperCase(); if (c.length === 4) startController(c); else $('joinMsg').textContent = '代碼是四個英文字母'; };
+if (qs.get('c')) startController(qs.get('c').toUpperCase());
+</script>
+</body>
+</html>

@@ -453,10 +453,31 @@ function drawBoss(B) {
   // 伸下來的觸手與預告
   if (B.st === 'warn') { g.strokeStyle = `rgba(255,255,255,${0.4 + Math.sin(G.t * 14) * 0.3})`; g.lineWidth = X(0.008); g.setLineDash([X(0.02), X(0.02)]); g.beginPath(); g.arc(X(B.tx), tipY, X(0.06), 0, TAU); g.stroke(); g.setLineDash([]); }
   if (B.st === 'tent') {
-    const ex = x + (X(B.tx) - x) * B.ext, ey = y + (tipY - y) * B.ext;
-    g.strokeStyle = '#f58a4b'; g.lineWidth = X(0.035); g.lineCap = 'round';
-    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo((x + ex) / 2 + Math.sin(G.t * 6) * X(0.06), (y + ey) / 2, ex, ey); g.stroke();
-    g.fillStyle = '#ffe0c2'; g.beginPath(); g.arc(ex, ey, X(0.036 + Math.sin(G.t * 10) * 0.004), 0, TAU); g.fill();
+    // 觸手：沿著彎曲路徑一節一節拼出來，根部粗、尖端細，跟章魚同樣的拼色＋吸盤
+    const ex = x + (X(B.tx) - x) * B.ext, ey = y + (tipY - y) * B.ext, N = 16;
+    const len = Math.hypot(ex - x, ey - y) || 1, nx = -(ey - y) / len, ny = (ex - x) / len;
+    const pts = [];
+    for (let i = 0; i <= N; i++) {
+      const u = i / N, wv = Math.sin(u * Math.PI) * (X(0.05) + Math.sin(G.t * 5 - u * 7) * X(0.03)) * (0.4 + 0.6 * B.ext);
+      const hw = X(0.05 - 0.032 * u);
+      pts.push({ x: x + (ex - x) * u + nx * wv, y: y + (ey - y) * u + ny * wv + Math.sin(u * Math.PI) * X(0.04), hw });
+    }
+    const side = (i, sg) => { const q = pts[Math.min(N, i + 1)], o = pts[Math.max(0, i - 1)], d = Math.hypot(q.x - o.x, q.y - o.y) || 1; return [pts[i].x - (q.y - o.y) / d * pts[i].hw * sg, pts[i].y + (q.x - o.x) / d * pts[i].hw * sg]; };
+    const cols = ['#f47f45', '#fb9a5c', '#ee6f3a', '#f88d4f'];
+    g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,240,220,.75)'; g.lineWidth = X(0.0025);
+    for (let i = 0; i < N; i++) {
+      const a1 = side(i, 1), a2 = side(i, -1), b1 = side(i + 1, 1), b2 = side(i + 1, -1);
+      g.fillStyle = cols[(i * 2) % 4]; tri(a1, b1, a2); g.fill(); g.stroke();
+      g.fillStyle = cols[(i * 2 + 1) % 4]; tri(a2, b1, b2); g.fill(); g.stroke();
+    }
+    g.fillStyle = '#ffe9d2';
+    for (let i = 2; i < N; i += 2) { const c = side(i, 0.45); g.beginPath(); g.arc(c[0], c[1], pts[i].hw * 0.3, 0, TAU); g.fill(); }
+    // 尖端捲成一顆圓球：這就是要咬的地方
+    const pr = X(0.04 + Math.sin(G.t * 10) * 0.004);
+    g.fillStyle = '#fb9a5c'; g.beginPath(); g.arc(ex, ey, pr, 0, TAU); g.fill(); g.stroke();
+    g.fillStyle = '#ee6f3a'; g.beginPath(); g.moveTo(ex, ey); g.arc(ex, ey, pr, 0.4, 2.3); g.closePath(); g.fill();
+    g.fillStyle = '#ffe9d2'; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(ex + Math.cos(2.6 + k * 0.9) * pr * 0.5, ey + Math.sin(2.6 + k * 0.9) * pr * 0.5, pr * 0.17, 0, TAU); g.fill(); }
+    if (B.ext >= 1) { g.strokeStyle = `rgba(255,255,255,${0.5 + Math.sin(G.t * 12) * 0.35})`; g.lineWidth = X(0.006); g.beginPath(); g.arc(ex, ey, pr * 1.35, 0, TAU); g.stroke(); }
   }
   if (IMG.BS001) {
     const woozy = B.st === 'dizzy' || B.st === 'hurt' || B.st === 'dead';
@@ -694,7 +715,7 @@ window.__G = G; window.__save = () => save; window.__draw = draw;
 
 // 截圖用：?demo=3&t=9000 → 從第 3 關開始，自動玩家先跑 9 秒
 const q = new URLSearchParams(location.search);
-if (q.get('demo')) { save.patches = clamp((+q.get('demo') || 1) - 1, 0, 11); if (q.get('ups')) save.ups = { mouth: 1, rocket: 1, magnet: 1, shield: 1 }; store = () => {}; begin('test'); window.__step(+q.get('t') || 5000, true); if (q.get('phase')) { G.phase = q.get('phase'); G.phaseT = 2.5; if (G.phase === 'choice') G.choice = { opts: ['mouth', 'rocket'], dwell: 1.5, side: 0 }; if (G.phase === 'reward') save.patches = Math.max(1, save.patches); } draw(); }
+if (q.get('demo')) { save.patches = clamp((+q.get('demo') || 1) - 1, 0, 11); if (q.get('ups')) save.ups = { mouth: 1, rocket: 1, magnet: 1, shield: 1 }; store = () => {}; begin('test'); window.__step(+q.get('t') || 5000, true); if (q.get('phase')) { G.phase = q.get('phase'); G.phaseT = 2.5; if (G.phase === 'choice') G.choice = { opts: ['mouth', 'rocket'], dwell: 1.5, side: 0 }; if (G.phase === 'reward') save.patches = Math.max(1, save.patches); } if (q.get('tent') && G.boss) { const b = biteC(); Object.assign(G.boss, { st: 'tent', t: 1, ext: 1, tx: b.x + 0.2, ty: b.y + 0.08 }); } draw(); }
 </script>
 </body>
 </html>

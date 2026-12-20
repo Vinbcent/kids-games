@@ -9,7 +9,7 @@
   html, body { margin: 0; height: 100%; background: #3f8fb0; color: #fff; font-family: system-ui, "Noto Sans TC", sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
   canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   video#cam { position: fixed; right: 1.5vmin; top: 1.5vmin; width: 16vmin; transform: scaleX(-1); border-radius: 1.5vmin; opacity: .8; display: none; z-index: 3; }
-  #title { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.6vmin; background: linear-gradient(#7fc4d6, #3f8fb0); text-align: center; padding: 3vmin; box-sizing: border-box; }
+  #title { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vmin; background: linear-gradient(#7fc4d6, #3f8fb0); text-align: center; padding: 3vmin; box-sizing: border-box; }
   #title h1 { font-size: 8vmin; margin: 0; text-shadow: 0 .5vmin 0 rgba(0,0,0,.18); }
   #title p { font-size: 2.8vmin; margin: 0; opacity: .92; line-height: 1.6; max-width: 92vw; }
   #title .keys { display: flex; gap: 4vmin; font-size: 3.2vmin; align-items: center; }
@@ -33,8 +33,9 @@
 <div class="tbtn" id="tA">A</div>
 
 <div id="title">
-  <h1>🦈 彩虹鯊魚大冒險</h1>
-  <p>灰色的小鯊魚要找回 12 片顏色。左右走動游泳！</p>
+  <img src="pic/opt/CH010.webp?v=2" alt="" style="height:19vmin" onerror="this.style.display='none'">
+  <h1>彩虹鯊魚大冒險</h1>
+  <p>幫小鯊魚把 12 片顏色貼回來。左右走動游泳！</p>
   <div class="keys">
     <span><span class="dot a">A</span>咬（或甩手）</span>
     <span><span class="dot b">B</span>衝刺（或雙手高舉）</span>
@@ -58,6 +59,21 @@ function resize() { const d = Math.min(2, window.devicePixelRatio || 1); W = cv.
 addEventListener('resize', resize); resize();
 const X = v => v * H, R = Math.random, TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ===================== 圖片素材（沒載到就退回程式畫的版本）===================== */
+const IMG = {}, VAR = {};
+function tint(im, filter) { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext('2d'); x.filter = filter; x.drawImage(im, 0, 0); return c; }
+if (typeof Image !== 'undefined') for (const id of ['CH001', 'CH003', 'CH010', 'BS001', 'BS002', 'EN001', 'EN002', 'EN010', 'EN011', 'OB001', 'OB002', 'TP001', 'TP002', 'BG001']) {
+  const im = new Image();
+  im.onload = () => {
+    IMG[id] = im;
+    if (id === 'CH001' || id === 'CH010' || id === 'CH003') VAR[id + 'g'] = tint(im, 'grayscale(1) brightness(1.12)');   // 還沒收集到顏色的灰色版
+    if (id === 'CH001') VAR.CH001k = tint(im, 'brightness(0.32) saturate(0.4)');                                        // 被墨汁噴黑
+    if (id === 'EN001') VAR.fish = [im, tint(im, 'hue-rotate(60deg)'), tint(im, 'hue-rotate(150deg)'), tint(im, 'hue-rotate(320deg)')];
+  };
+  im.src = 'pic/opt/' + id + '.webp?v=2';
+}
+function spr(im, h) { const w = h * (im.width / im.height); g.drawImage(im, -w / 2, -h / 2, w, h); }   // 以高度為準、畫在原點正中央
 
 /* ===================== 存檔與設定 ===================== */
 const SAVE_KEY = 'g11-shark-v1';
@@ -115,7 +131,7 @@ function say(text, prio = 1) {
 }
 
 /* ===================== 遊戲狀態 ===================== */
-const SY = 0.74, SS = 0.105;       // 鯊魚基準高度、半身長
+const SY = 0.74, SS = 0.12;       // 鯊魚基準高度、半身長
 const G = {
   phase: 'title', phaseT: 0, t: 0, mode: 'touch', manual: false,
   sx: 0.9, sy: SY, face: 0, dashT: 0, dashCd: 0, chompT: 0, chompCd: 0, chompId: 0, ram: 0, ramHit: false,
@@ -286,7 +302,7 @@ function updatePlay(dt) {
   if (!G.clearT && ((L.kind !== 'boss' && G.prog >= L.goal) || (B && B.st === 'gone'))) {
     G.clearT = 0.001; SFX.win(); for (const e of G.ents) puff(e.x, e.y, 6, '#fff'); G.ents = [];
   }
-  if (G.clearT) { G.clearT += dt; if (G.clearT > 1.5) { save.patches++; store(); G.phase = 'reward'; G.phaseT = 0; const c = COLORS[save.patches - 1]; say(`Patch number ${save.patches}! ${c[0]}!`, 5); } }
+  if (G.clearT) { G.clearT += dt; if (G.clearT > 1.5) { save.patches++; store(); G.phase = 'reward'; G.phaseT = 0; say(`Piece number ${save.patches}!`, 5); } }
 }
 
 function updateBoss(dt, B) {
@@ -337,6 +353,25 @@ function drawShark(x, y, s, o) {
   const filled = o.filled ?? save.patches, wag = Math.sin(G.t * (o.fast ? 18 : 7)) * 0.16;
   g.save(); g.translate(X(x), X(y)); g.rotate(o.rot || 0); g.scale(X(s), X(s));
   g.lineJoin = 'round';
+  if (IMG.CH001 && VAR.CH001g) {
+    if (o.puff && IMG.CH003) { g.scale(1 + Math.sin(G.t * 20) * 0.04, 1 - Math.sin(G.t * 20) * 0.04); spr(filled > 0 ? IMG.CH003 : VAR.CH003g, 2.5); g.restore(); return; }
+    const ch = o.chomp || 0;
+    if (ch > 0) {             // 咬：鼻尖前面張開一張有牙齒的大嘴
+      const ry = 0.1 + 0.42 * ch, cy = -1.0 - ry * 0.25;
+      g.fillStyle = '#c2453a'; g.beginPath(); g.ellipse(0, cy, 0.5, ry, 0, 0, TAU); g.fill();
+      g.fillStyle = '#fff';
+      for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, a2 = a + 0.2; tri([Math.cos(a - 0.2) * 0.5, cy + Math.sin(a - 0.2) * ry], [Math.cos(a2) * 0.5, cy + Math.sin(a2) * ry], [Math.cos(a) * 0.38, cy + Math.sin(a) * ry * 0.72]); g.fill(); }
+    }
+    g.translate(0, 0.15); g.rotate(Math.sin(G.t * (o.fast ? 18 : 7)) * 0.06);
+    const im = IMG.CH001, hh = 2.6, ww = hh * im.width / im.height;
+    if (o.black) g.drawImage(VAR.CH001k, -ww / 2, -hh / 2, ww, hh);
+    else {
+      g.drawImage(VAR.CH001g, -ww / 2, -hh / 2, ww, hh);
+      if (filled > 0) { g.save(); g.beginPath(); g.rect(-ww / 2, -hh / 2, ww, hh * Math.min(1, filled / 12)); g.clip(); g.drawImage(im, -ww / 2, -hh / 2, ww, hh); g.restore(); }
+    }
+    if (o.zap) { g.strokeStyle = '#fff176'; g.lineWidth = 0.06; for (let i = 0; i < 4; i++) { const a = G.t * 9 + i * 1.6; g.beginPath(); g.moveTo(Math.cos(a) * 0.5, Math.sin(a) * 0.9); g.lineTo(Math.cos(a) * 0.8 + 0.1, Math.sin(a) * 1.1); g.lineTo(Math.cos(a) * 1.0, Math.sin(a) * 1.3 + 0.1); g.stroke(); } }
+    g.restore(); return;
+  }
   if (o.puff) {             // 吃到河豚：脹成一顆球
     const r = 0.95 + Math.sin(G.t * 20) * 0.04;
     for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, i / 12 * TAU, (i + 1) / 12 * TAU); g.closePath(); g.fillStyle = i < filled ? COLORS[i][1] : (i % 2 ? '#cfd8dc' : '#b0bec5'); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 0.03; g.stroke(); }
@@ -376,9 +411,33 @@ function drawShark(x, y, s, o) {
   g.restore();
 }
 
+// 側面的彩虹鯊魚：從頭（右）往尾巴（左）一片一片上色
+function drawSideShark(cx, cy, hU, filled, blink) {
+  const im = IMG.CH010, h = X(hU), w = h * im.width / im.height;
+  g.save(); g.translate(X(cx), X(cy)); g.rotate(Math.sin(G.t * 1.5) * 0.04);
+  g.drawImage(VAR.CH010g, -w / 2, -h / 2, w, h);
+  const n = (blink >= 0 && Math.sin(G.t * 12) < 0) ? filled - 1 : filled;
+  if (n > 0) { const f = Math.min(1, n / 12); g.beginPath(); g.rect(w / 2 - w * f, -h / 2, w * f, h); g.clip(); g.drawImage(im, -w / 2, -h / 2, w, h); }
+  g.restore();
+  return { w, h };
+}
+
 function drawEnt(e) {
   const x = X(e.x), y = X(e.y), r = X(e.r);
   g.save(); g.translate(x, y);
+  const im = e.k === 'fish' ? (e.hue % 5 === 4 ? IMG.EN002 : VAR.fish && VAR.fish[e.hue % 5]) : e.k === 'puffer' ? IMG.EN010 : e.k === 'jelly' ? IMG.EN011 : e.k === 'crate' ? IMG.OB001 : e.k === 'chest' ? IMG.OB002 : null;
+  if (im) {
+    if (e.k === 'fish') { g.rotate(Math.PI + Math.sin(e.t * 6) * 0.2); spr(im, r * 4.3); }
+    else if (e.k === 'puffer') { g.rotate(Math.sin(e.t * 2) * 0.25); spr(im, r * 3.2); }
+    else if (e.k === 'jelly') { const p = Math.sin(e.t * 4) * 0.06; g.scale(1 + p, 1 - p); spr(im, r * 4.0); }
+    else if (e.k === 'crate') { g.rotate(Math.sin(e.t) * 0.08); spr(im, r * 2.7); }
+    else {
+      if (e.shake > 0) { e.shake -= 1 / 60; g.translate(Math.sin(G.t * 60) * r * 0.12, 0); }
+      spr(im, r * 2.7);
+      for (let i = 0; i < 3; i++) { g.fillStyle = i < e.hp ? '#fff' : 'rgba(255,255,255,.3)'; g.beginPath(); g.arc((i - 1) * r * 0.5, -r * 1.55, r * 0.15, 0, TAU); g.fill(); }
+    }
+    g.restore(); return;
+  }
   if (e.k === 'fish') {
     g.rotate(Math.sin(e.t * 6) * 0.2);
     g.fillStyle = `hsl(${e.hue} 55% 68%)`; g.beginPath(); g.ellipse(0, 0, r * 0.62, r, 0, 0, TAU); g.fill();
@@ -423,9 +482,16 @@ function drawBoss(B) {
   if (B.st === 'warn') { g.strokeStyle = `rgba(255,255,255,${0.4 + Math.sin(G.t * 14) * 0.3})`; g.lineWidth = X(0.008); g.setLineDash([X(0.02), X(0.02)]); g.beginPath(); g.arc(X(B.tx), tipY, X(0.06), 0, TAU); g.stroke(); g.setLineDash([]); }
   if (B.st === 'tent') {
     const ex = x + (X(B.tx) - x) * B.ext, ey = y + (tipY - y) * B.ext;
-    g.strokeStyle = '#9575cd'; g.lineWidth = X(0.035); g.lineCap = 'round';
+    g.strokeStyle = '#f58a4b'; g.lineWidth = X(0.035); g.lineCap = 'round';
     g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo((x + ex) / 2 + Math.sin(G.t * 6) * X(0.06), (y + ey) / 2, ex, ey); g.stroke();
-    g.fillStyle = '#f8bbd0'; g.beginPath(); g.arc(ex, ey, X(0.036 + Math.sin(G.t * 10) * 0.004), 0, TAU); g.fill();
+    g.fillStyle = '#ffe0c2'; g.beginPath(); g.arc(ex, ey, X(0.036 + Math.sin(G.t * 10) * 0.004), 0, TAU); g.fill();
+  }
+  if (IMG.BS001) {
+    const woozy = B.st === 'dizzy' || B.st === 'hurt' || B.st === 'dead';
+    g.save(); g.translate(x, y + X(Math.sin(G.t * 2.2) * 0.008)); g.rotate(rot + (woozy ? Math.sin(G.t * 5) * 0.12 : Math.sin(G.t * 1.3) * 0.05));
+    spr((woozy && IMG.BS002) || IMG.BS001, X(0.34) * sc); g.restore();
+    if (B.st === 'dizzy') { g.font = `${X(0.05)}px system-ui`; g.textAlign = 'center'; for (let i = 0; i < 3; i++) g.fillText('⭐', x + Math.cos(G.t * 4 + i * 2.1) * r * 1.2, y - r * 1.5 + Math.sin(G.t * 4 + i * 2.1) * r * 0.25); }
+    return;
   }
   g.save(); g.translate(x, y); g.rotate(rot);
   g.strokeStyle = '#9575cd'; g.lineWidth = r * 0.28; g.lineCap = 'round';
@@ -449,6 +515,20 @@ function btnIcon(x, y, label, color, k = 1) {
 }
 
 function drawBg() {
+  if (IMG.BG001) {
+    const im = IMG.BG001, th = W * im.height / im.width, off = (G.bgY * H) % (2 * th);
+    for (let k = -2; off + k * th < H; k++) {           // 上下鏡像交錯拼接，接縫看不出來
+      const y = off + k * th; if (y + th < 0) continue;
+      g.save(); if (((k % 2) + 2) % 2) { g.translate(0, y + th); g.scale(1, -1); } else g.translate(0, y);
+      g.drawImage(im, 0, 0, W, th + 1); g.restore();
+    }
+    g.fillStyle = 'rgba(40,125,170,.5)'; g.fillRect(0, 0, W, H);
+    if (IMG.TP001 && IMG.TP002) for (let i = 0; i < 6; i++) {
+      const yy = ((i / 6 + G.bgY) % 1) * 1.4 - 0.2;
+      for (const side of [0, 1]) { g.save(); g.translate(X(side ? AR - 0.035 : 0.035), X(yy + side * 0.11)); g.rotate((side ? -1 : 1) * 0.3 + Math.sin(G.t * 1.2 + i) * 0.05); spr((i + side) % 2 ? IMG.TP001 : IMG.TP002, X(0.24)); g.restore(); }
+    }
+    return;
+  }
   const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#8fd0de'); gr.addColorStop(1, '#4a98b8');
   g.fillStyle = gr; g.fillRect(0, 0, W, H);
   g.fillStyle = 'rgba(255,255,255,.07)';
@@ -464,6 +544,8 @@ function drawBg() {
 function drawHud() {
   const L = G.lvl; if (!L) return;
   g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(20,60,80,.38)'; g.beginPath(); g.roundRect(X(AR * 0.12), X(0.012), X(AR * 0.76), X(L.kind === 'boss' ? 0.115 : 0.086), X(0.04)); g.fill();
+  g.beginPath(); g.roundRect(X(0.012), X(0.925), X(0.44), X(0.065), X(0.03)); g.fill();
   // 目標進度
   if (L.kind !== 'boss') {
     const n = L.goal, w = Math.min(0.055, (AR * 0.7) / n), x0 = AR / 2 - (n - 1) * w / 2;
@@ -474,16 +556,16 @@ function drawHud() {
       else { tri([xx, yy - r], [xx + r, yy + r * 0.8], [xx - r, yy + r * 0.8]); g.fill(); }
     }
   } else if (G.boss) {
-    g.font = `${X(0.05)}px system-ui`;
-    for (let i = 0; i < 3; i++) { g.globalAlpha = i < G.boss.hp ? 1 : 0.25; g.fillText('💜', X(AR / 2 + (i - 1) * 0.07), X(0.055)); } g.globalAlpha = 1;
+    g.fillStyle = '#fff'; g.font = `${X(0.05)}px system-ui`;
+    for (let i = 0; i < 3; i++) { g.globalAlpha = i < G.boss.hp ? 1 : 0.25; g.fillText('🧡', X(AR / 2 + (i - 1) * 0.07), X(0.055)); } g.globalAlpha = 1;
     for (let i = 0; i < G.boss.need; i++) { g.fillStyle = i < G.boss.bites ? '#f8bbd0' : 'rgba(255,255,255,.3)'; g.beginPath(); g.arc(X(AR / 2 + (i - (G.boss.need - 1) / 2) * 0.04), X(0.105), X(0.012), 0, TAU); g.fill(); }
   }
   // 12 片收集條
   for (let i = 0; i < 12; i++) { const xx = X(0.04 + i * 0.034), yy = X(0.96), r = X(0.014); g.fillStyle = i < save.patches ? COLORS[i][1] : 'rgba(255,255,255,.28)'; tri([xx, yy - r], [xx + r, yy + r * 0.8], [xx - r, yy + r * 0.8]); g.fill(); }
   if (save.round) { g.font = `${X(0.035)}px system-ui`; g.textAlign = 'left'; g.fillStyle = '#fff'; g.fillText('👑×' + save.round, X(0.46), X(0.958)); g.textAlign = 'center'; }
   // 能力與按鈕狀態
-  g.font = `${X(0.032)}px system-ui`; let ux = AR - 0.05;
-  for (const k in UPS) for (let i = 0; i < save.ups[k]; i++) { g.fillText(UPS[k].icon, X(ux), X(0.955)); ux -= 0.04; }
+  g.fillStyle = '#fff'; g.font = `${X(0.036)}px system-ui`; let ux = 0.5 + (save.round ? 0.12 : 0);
+  for (const k in UPS) for (let i = 0; i < save.ups[k]; i++) { g.fillText(UPS[k].icon, X(ux), X(0.958)); ux += 0.045; }
   if (G.mode !== 'touch') {
     const cd = 1 - G.dashCd / dashCooldown();
     g.globalAlpha = 0.9; btnIcon(AR - 0.06, 0.86, 'B', G.dashCd > 0 ? '#9e9e9e' : '#ff8a3d', 0.9); btnIcon(AR - 0.15, 0.86, 'A', '#2fbf8f', 0.9); g.globalAlpha = 1;
@@ -542,9 +624,13 @@ function draw() {
   } else if (G.phase === 'reward') {
     const i = save.patches - 1;
     g.fillStyle = 'rgba(20,60,80,.45)'; g.fillRect(0, 0, W, H);
-    drawShark(AR / 2, 0.52, 0.27 + Math.sin(G.t * 3) * 0.006, { numbers: true, flash: G.phaseT < 2 ? i : -1, rot: Math.sin(G.t * 1.5) * 0.06 });
+    if (IMG.CH010 && VAR.CH010g) {
+      const d = drawSideShark(AR / 2, 0.52, 0.56, save.patches, G.phaseT < 2.4 ? i : -1);
+      const bx = W / 2 + d.w / 2 - d.w * (i + 0.5) / 12;                    // 這一片在鯊魚身上的位置
+      g.fillStyle = '#ffd166'; g.beginPath(); g.arc(bx, X(0.52) - d.h * 0.62, X(0.045), 0, TAU); g.fill();
+      g.fillStyle = '#4a3300'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${X(0.055)}px system-ui`; g.fillText(i + 1, bx, X(0.52) - d.h * 0.62 + X(0.004));
+    } else drawShark(AR / 2, 0.52, 0.27 + Math.sin(G.t * 3) * 0.006, { numbers: true, flash: G.phaseT < 2 ? i : -1, rot: Math.sin(G.t * 1.5) * 0.06 });
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `800 ${X(0.085)}px system-ui`; g.fillText(`第 ${i + 1} 片！`, W / 2, X(0.09));
-    g.fillStyle = COLORS[i][1]; g.beginPath(); g.arc(W / 2, X(0.92), X(0.035), 0, TAU); g.fill();
   } else if (G.phase === 'choice') {
     const C = G.choice;
     g.fillStyle = 'rgba(20,60,80,.45)'; g.fillRect(0, 0, W, H);
@@ -558,7 +644,8 @@ function draw() {
     });
     btnIcon(G.sx + 0.13, G.sy, 'A', '#2fbf8f');
   } else if (G.phase === 'party') {
-    drawShark(AR / 2 + Math.cos(G.t * 2) * 0.3, 0.5 + Math.sin(G.t * 2) * 0.16, 0.2, { filled: 12, rot: G.t * 2 + Math.PI, fast: true });
+    if (IMG.CH010 && VAR.CH010g) drawSideShark(AR / 2 + Math.cos(G.t * 1.6) * 0.12, 0.55 + Math.sin(G.t * 2.4) * 0.05, 0.58, 12, -1);
+    else drawShark(AR / 2 + Math.cos(G.t * 2) * 0.3, 0.5 + Math.sin(G.t * 2) * 0.16, 0.2, { filled: 12, rot: G.t * 2 + Math.PI, fast: true });
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `800 ${X(0.1)}px system-ui`; g.fillText('🌈 彩虹鯊魚完成！', W / 2, X(0.12));
   }
   if (G.lostT > 1.5) { g.fillStyle = 'rgba(20,60,80,.7)'; g.fillRect(0, X(0.44), W, X(0.12)); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `${X(0.05)}px system-ui`; g.fillText('🙋 找不到你，站到鏡頭前面', W / 2, X(0.5)); }

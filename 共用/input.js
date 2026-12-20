@@ -1,7 +1,9 @@
 /* 共用輸入層（2026-12 起的新遊戲使用）
  * 把「骨架偵測／藍牙手把／另一支手機當遙控器／鍵盤／畫面按鈕」統一成同一包狀態，遊戲只讀 KidInput.state：
  *   bodyX      0~1 身體左右位置（已濾波、已鏡像）；沒看到人是 null
- *   stick      -1~1 搖桿／方向鍵／傾斜
+ *   stick      -1~1 搖桿／方向鍵／傾斜（左右）
+ *   stickY     -1~1 搖桿／方向鍵（上下，往上是 +1）
+ *   handY      0~1 手舉多高（0＝垂在腰邊、0.5＝胸口、1＝舉過頭；取比較高的那隻手）；看不到手是 null
  *   held.A/B   目前按著
  *   pressed.A/B 這一幀剛按下（遊戲讀完呼叫 consume() 清掉）
  *   shoulderW  肩寬佔畫面比例（護眼用）
@@ -27,23 +29,23 @@
   }
 
   const st = {
-    bodyX: null, stick: 0, held: { A: false, B: false }, pressed: { A: false, B: false },
+    bodyX: null, handY: null, stick: 0, stickY: 0, held: { A: false, B: false }, pressed: { A: false, B: false },
     shoulderW: 0, poseSeen: false, pad: '', remote: false, room: '', camMsg: '', btnDevice: false, cameraOn: false,
   };
   const opts = { swingA: true, handsUpB: true };   // 沒有實體按鈕時的身體替代：甩手＝A、雙手高舉＝B
   const raw = {
-    key: { A: false, B: false, L: false, R: false }, rem: { A: false, B: false, L: false, R: false },
-    virt: { A: false, B: false, L: false, R: false }, pad: { A: false, B: false, x: 0 },
+    key: { A: false, B: false, L: false, R: false, U: false, D: false }, rem: { A: false, B: false, L: false, R: false, U: false, D: false },
+    virt: { A: false, B: false, L: false, R: false, U: false, D: false }, pad: { A: false, B: false, x: 0, y: 0 },
     tilt: 0, tiltT: 0, pulse: { A: false, B: false },
   };
   let prev = { A: false, B: false };
 
-  const keyMap = c => ({ Space: 'A', KeyZ: 'A', ArrowUp: 'A', KeyX: 'B', ArrowDown: 'B', ArrowLeft: 'L', ArrowRight: 'R' }[c]);
+  const keyMap = c => ({ Space: 'A', KeyZ: 'A', KeyX: 'B', ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' }[c]);
   addEventListener('keydown', e => { const k = keyMap(e.code); if (k) { raw.key[k] = true; e.preventDefault(); } });
   addEventListener('keyup', e => { const k = keyMap(e.code); if (k) raw.key[k] = false; });
 
   function pollGamepad() {
-    raw.pad.A = raw.pad.B = false; raw.pad.x = 0; st.pad = '';
+    raw.pad.A = raw.pad.B = false; raw.pad.x = 0; raw.pad.y = 0; st.pad = '';
     const pads = (typeof navigator !== 'undefined' && navigator.getGamepads) ? navigator.getGamepads() : [];
     for (const p of pads) {
       if (!p || !p.connected) continue;
@@ -55,6 +57,9 @@
       let x = Math.abs(p.axes[0] || 0) > 0.25 ? p.axes[0] : 0;
       if (b(14)) x = -1; if (b(15)) x = 1;
       if (x) raw.pad.x = x;
+      let y = Math.abs(p.axes[1] || 0) > 0.25 ? -p.axes[1] : 0;
+      if (b(12)) y = 1; if (b(13)) y = -1;
+      if (y) raw.pad.y = y;
     }
   }
 
@@ -74,7 +79,7 @@
         else if (m.t === 'tilt') { raw.tilt = m.v; raw.tiltT = performance.now(); }
         else if (m.t === 'ping') conn.send({ t: 'pong', id: m.id });
       });
-      conn.on('close', () => { st.remote = false; raw.rem = { A: false, B: false, L: false, R: false }; });
+      conn.on('close', () => { st.remote = false; raw.rem = { A: false, B: false, L: false, R: false, U: false, D: false }; });
     });
     peer.on('error', () => {});
   }
@@ -82,7 +87,7 @@
   /* ---- 骨架偵測：full 模型、0.3 閾值、智慧變焦、丟失重置（與遊戲10 同一套）---- */
   let video = null, landmarker = null, lastVideoTime = -1, lastSeen = 0, zoomBox = null;
   let zoomCanvas = null, zoomCtx = null;
-  const fX = new OneEuro(1.0, 0.03);
+  const fX = new OneEuro(1.0, 0.03), fH = new OneEuro(1.2, 0.03);
   const wristHist = []; let swingLock = 0, upSince = 0, upArmed = true, lastPollT = 0;
   const SWING_SPEED = 2.4, SWING_COOL = 0.45;
 
@@ -130,6 +135,11 @@
         st.bodyX = fX.f(Math.max(0, Math.min(1, (cx - 0.2) / 0.6)), nowT);   // 站在畫面中間六成就能走完全場
         const sy = (lm[11].y + lm[12].y) / 2, sw = st.shoulderW;
 
+        // 手的高度：比較高的那隻手腕相對肩線的位置（以肩寬為單位），腰邊 0 → 舉過頭 1
+        let hv = null;
+        if (sw > 0.02) for (const i of [15, 16]) if (vis(i)) { const v = (sy - lm[i].y) / sw; if (hv == null || v > hv) hv = v; }
+        if (hv != null) st.handY = fH.f(Math.max(0, Math.min(1, (hv + 1.2) / 2.2)), nowT); else { st.handY = null; fH.reset(); }
+
         // 雙手高舉（兩腕都高過肩線）維持 0.25 秒＝B；放下才能再觸發
         const up = vis(15) && vis(16) && sw > 0.02 && (sy - lm[15].y) / sw > 0.45 && (sy - lm[16].y) / sw > 0.45;
         if (up) { if (!upSince) upSince = nowT; if (upArmed && nowT - upSince > 250) { upArmed = false; if (opts.handsUpB && !st.btnDevice) raw.pulse.B = true; } }
@@ -150,7 +160,7 @@
         }
       }
     }
-    if (nowT - lastSeen > 700) { st.bodyX = null; fX.reset(); wristHist.length = 0; upSince = 0; upArmed = true; }
+    if (nowT - lastSeen > 700) { st.bodyX = null; st.handY = null; fX.reset(); fH.reset(); wristHist.length = 0; upSince = 0; upArmed = true; }
     st.poseSeen = st.bodyX != null;
   }
 
@@ -168,6 +178,7 @@
     if (!s) s = ((raw.key.R || raw.rem.R || raw.virt.R) ? 1 : 0) - ((raw.key.L || raw.rem.L || raw.virt.L) ? 1 : 0);
     if (!s && nowT - raw.tiltT < 300 && Math.abs(raw.tilt) > 0.25) s = raw.tilt;
     st.stick = s;
+    st.stickY = raw.pad.y || (((raw.key.U || raw.rem.U || raw.virt.U) ? 1 : 0) - ((raw.key.D || raw.rem.D || raw.virt.D) ? 1 : 0));
   }
 
   window.KidInput = {

@@ -205,7 +205,8 @@ export function makeWheel() {
 
 /* ---------- 弧形木棧道與加速帶 ---------- */
 // map(x, d) → { X, D, th }：把「沿著路」的座標彎到實際位置；整條合併成幾個網格
-export function makeWalk(w, d0, d1, map) {
+export function makeWalk(w, d0, d1, map, rails) {
+  const has = (s, d) => { const z = rails.find(q => d < q.d1) || rails[rails.length - 1]; return z.side.includes(s > 0 ? 'R' : 'L'); }, edges = [];
   const G = new THREE.Group(), L = d1 - d0, planks = [], nails = [], beams = [], posts = [], caps = [], ropes = [], piles = [];
   const warp = g => { const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const b = map(p.getX(i), -p.getZ(i)), c = Math.cos(-b.th), s = Math.sin(-b.th), nx = n.getX(i), nz = n.getZ(i); p.setXYZ(i, b.X, p.getY(i), -b.D); n.setXYZ(i, nx * c + nz * s, n.getY(i), -nx * s + nz * c); } return g; };
   const n = Math.round(L / 0.62), pl = L / n;
@@ -215,8 +216,11 @@ export function makeWalk(w, d0, d1, map) {
   for (let i = 0; i < m; i++) for (const x of [-w / 2 + 0.22, 0, w / 2 - 0.22]) beams.push(warp(box(0.24, 0.42, bl + 0.02, x, -0.34, -(d0 + bl * (i + 0.5)))));
   const k = Math.round(L / 2.3), ps = L / k;                  // 繩欄＋伸進雲裡的木樁
   for (const s of [-1, 1]) { const x = s * (w / 2 - 0.12);
-    for (let i = 0; i <= k; i++) { const b = map(x, d0 + ps * i), X = b.X, Z = -b.D; posts.push(postG.clone().translate(X, 0, Z)); caps.push(capG.clone().translate(X, 0, Z)); if (i % 2 === 0) piles.push(new THREE.CylinderGeometry(0.17, 0.2, 11, 9).translate(X, -5.6, Z));
-      if (i < k) for (const [h, sag] of [[0.88, 0.17], [0.5, 0.12]]) { const pts = []; for (let j = 0; j <= 6; j++) { const q = j / 6, e = map(x, d0 + ps * (i + q)); pts.push(new THREE.Vector3(e.X, h - sag * 4 * q * (1 - q), -e.D)); } ropes.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.032, 6)); } } }
+    for (let i = 0; i <= k; i++) { const dd = d0 + ps * i, b = map(x, dd), X = b.X, Z = -b.D, on = has(s, dd + ps / 2), was = i > 0 && has(s, dd - ps / 2); if (i % 2 === 0) piles.push(new THREE.CylinderGeometry(0.17, 0.2, 11, 9).translate(X, -5.75, Z));
+      if (on || was) { posts.push(postG.clone().translate(X, 0, Z)); caps.push(capG.clone().translate(X, 0, Z)); }
+      if (i < k && on) for (const [h, sag] of [[0.88, 0.17], [0.5, 0.12]]) { const pts = []; for (let j = 0; j <= 6; j++) { const q = j / 6, e = map(x, d0 + ps * (i + q)); pts.push(new THREE.Vector3(e.X, h - sag * 4 * q * (1 - q), -e.D)); } ropes.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.032, 6)); }
+      if (i < k && !on) for (let j = 0; j < 4; j++) edges.push([warp(box(0.2, 0.05, ps / 4 + 0.01, x, 0.015, -(dd + ps * (j + 0.5) / 4))), j % 2]); } }       // 沒圍欄的邊：紅白警示線
+  for (const c of [0, 1]) { const g = edges.filter(e => e[1] === c).map(e => e[0]); if (g.length) G.add(mesh(mergeGeometries(g), c ? M.white : M.redp, false)); }
   G.add(mesh(mergeGeometries(planks), M.plank), mesh(mergeGeometries(nails), M.nail, false), mesh(mergeGeometries(beams), M.skirt), mesh(mergeGeometries([...posts, ...piles]), M.post), mesh(mergeGeometries(caps), M.brass), mesh(mergeGeometries(ropes), ropeM)); return G;
 }
 const ropeM = std({ color: 0xcdb48c, roughness: 0.9 });

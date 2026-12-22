@@ -1,6 +1,6 @@
 // 滾滾起司鼠：關卡、物理、鏡頭、聲音。測試勾子在最下面（__start／__step／__state）
 import * as THREE from 'three';
-import { T, M, COL, texReady, reseed, rnd, makeSky, makePlatform, makeFence, makeLamp, makeBlock, makeSign, makeGate, makeHurdle, makeWedge, makeWheel, wedgeGeo, makeArrow, makePad, makeWalk, makeBoost, makeBunting, makeBalloons, makeTower, TOWER_H, makeCarpet, makeArch, at, WR, WW } from './world.js?v=5';
+import { T, M, COL, texReady, reseed, rnd, makeSky, makePlatform, makeFence, makeLamp, makeBlock, makeSign, makeGate, makeHurdle, makeWedge, makeWheel, wedgeGeo, makeArrow, makePad, makeWalk, makeBoost, makeBunting, makeBalloons, makeTower, TOWER_H, makeCarpet, makeArch, at, WR, WW } from './world.js?v=6';
 import { makeMouse } from './mouse.js?v=4';
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 const KI = window.KidInput, IN = KI.state;
@@ -108,10 +108,11 @@ function buildLevel(n) {
   const deck = (x, y, dd, w, l, bar) => { const o = makePlatform({ w, l, bar }); o.traverse(m => m.userData.own = true); put(o, x, y, dd); return o; };
   // 彈跳床：滾上去就空翻彈到高處
   const pad = p => { const w = p.w - 0.5, o = put(makePad(w), p.x, p.y, p.d1 - 1.35); LV.pads.push({ o, x: p.x, y: p.y, d: p.d1 - 1.35, hw: w / 2, sec: si, t: 9 }); };
-  // 弧形木棧道：parts＝[長度, 轉幾度(正右負左)]…，一片片橫板沿著弧線鋪，兩邊有繩欄不會掉下去
+  // 弧形木棧道：parts＝[長度, 轉幾度(正右負左), 哪邊有繩欄 'L''R''LR'或'']…；擦到繩欄會跌倒，沒繩欄的地方會掉下去
   const walk = (gap, w, parts, o = {}) => {
-    d += gap; const d0 = d, S = sec; for (const [len, deg] of parts) { const b = bend(S, 0, d), k = deg * Math.PI / 180 / len; S.segs.push({ d0: d, k, X: b.X, D: b.D, th: b.th }); d += len; } { const b = bend(S, 0, d - 1e-6); S.segs.push({ d0: d, k: 0, X: b.X, D: b.D, th: b.th }); }
-    const p = Object.assign({ x: 0, x0: 0, y: 0, w, l: d - d0, bar: 'yellow', span: w - 1.4, cx: 0, pitch: 0.3, sec: si, rail: true }, o, { d0, d1: d }); p.o = makeWalk(w, d0, d, (x, q) => bend(S, x, q)); p.o.traverse(m => m.userData.own = true); p.o.position.y = p.y; S.g.add(p.o); LV.plats.push(p); return p;
+    d += gap; const d0 = d, S = sec, rails = [], cps = []; for (const [len, deg, side = ''] of parts) { rails.push({ d0: d, d1: d + len, side }); if (!deg) cps.push(d + 0.8); const b = bend(S, 0, d), k = deg * Math.PI / 180 / len; S.segs.push({ d0: d, k, X: b.X, D: b.D, th: b.th }); d += len; } { const b = bend(S, 0, d - 1e-6); S.segs.push({ d0: d, k: 0, X: b.X, D: b.D, th: b.th }); }
+    const p = Object.assign({ x: 0, x0: 0, y: 0, w, l: d - d0, bar: 'yellow', span: w - 1.4, cx: 0, pitch: 0.3, sec: si, rails, cps }, o, { d0, d1: d }); p.o = makeWalk(w, d0, d, (x, q) => bend(S, x, q), rails); p.o.traverse(m => m.userData.own = true); p.o.position.y = p.y; S.g.add(p.o); LV.plats.push(p);
+    parts.reduce((q, [len, deg]) => { if (deg) { const t = Math.sign(deg), o = put(makeArrow(t), -t * (w / 2 + 5.5), p.y - 1.6, q + len * 0.55); o.rotation.y = t * 0.35; } return q + len; }, d0); return p;
   };
   // 加速帶：踩上去就衝
   const boost = (p, dd, l = 5) => { const o = put(makeBoost(p.w - 1.6, l), p.x, p.y, dd); LV.boosts.push({ o, x: p.x, d: dd, hw: (p.w - 1.6) / 2, hd: l / 2, sec: si, t: 9 }); };
@@ -175,12 +176,12 @@ function buildLevel(n) {
   } else if (n === 3) {                                      // 弧形木棧道：右彎→直線中央加速帶→左大彎→跳→迴旋彎→派對
     sun.userData = { dir: [-0.62, 0.66, 0.42] };
     plat(0, 10, 11, { bar: 'yellow' });
-    p = walk(0, 6, [[4, 0], [22, 90], [17, 0], [27, -100], [6, 0]], { say: 'walk' }); const a = p.d0;
-    for (let i = 0; i < 5; i++) wedge(Math.sin(i * 0.9) * 1.5, 0, a + 7 + i * 3.8);
-    boost(p, a + 33.5); for (let i = 0; i < 9; i++) wedge(Math.sin(i * 0.5) * 1.3, 0, a + 41 + i * 3);
-    deck(-13, -1.5, a + 34, 10, 10, 'red'); for (let i = 0; i < 3; i++) block(-10 - i * 1.4, -1.5, a + 31, false);
-    p = plat(2.6, 9, 9, { bar: 'blue', y: 0.5 }); arc(0, 0, 0, 0.5, p.d0 - 2.3, p.d0 - 0.1, 0.7); lampAt(-4.1, 0.5, p.d0 + 0.5); lampAt(4.1, 0.5, p.d0 + 0.5);
-    p = walk(0, 5.4, [[2, 0], [36, 150], [5, 0]], { y: 0.5 }); for (let i = 0; i < 8; i++) wedge(Math.sin(i * 0.8) * 1.3, 0.5, p.d0 + 5 + i * 4);
+    p = walk(0, 6, [[4, 0, 'LR'], [22, 90, 'LR'], [18, 0, ''], [27, -100, ''], [6, 0, 'LR']], { say: 'walk' }); const a = p.d0;
+    for (let i = 0; i < 6; i++) wedge(0.5, 0, a + 6 + i * 3.6); block(-1.7, 0, a + 29.5); boost(p, a + 37); for (let i = 0; i < 8; i++) wedge(-0.6, 0, a + 45 + i * 3.2);
+    deck(-13, -1.5, a + 36, 10, 10, 'red'); for (let i = 0; i < 3; i++) block(-10 - i * 1.4, -1.5, a + 33, false);
+    p = plat(2.6, 9, 13, { bar: 'blue', y: 0.5 }); arc(0, 0, 0, 0.5, p.d0 - 2.3, p.d0 - 0.1, 0.7); lampAt(-4.1, 0.5, p.d0 + 0.5); lampAt(4.1, 0.5, p.d0 + 0.5); hurdle(p, p.d0 + 8.6, 6.6);
+    p = walk(0, 4.8, [[3, 0, ''], [15, 70, ''], [4, 0, ''], [15, -70, ''], [4, 0, ''], [27, 110, 'L'], [6, 0, 'LR']], { y: 0.5 }); const b = p.d0;
+    for (let i = 0; i < 4; i++) { wedge(0.5, 0.5, b + 5 + i * 3.6); wedge(-0.5, 0.5, b + 24 + i * 3.6); } for (let i = 0; i < 6; i++) wedge(0.5, 0.5, b + 44 + i * 4);
     finale(2.6, { bar: 'blue', y: 1 });
   } else {                                                    // 積木＋矮欄→右轉→漂浮平台＋兩段彈跳→再右轉→高空交錯→左轉
     sun.userData = { dir: [-0.85, 0.62, 0.20] };
@@ -210,9 +211,9 @@ const store = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } 
 const G = { sec: 0, flip: 0, phase: 'title', mode: 'touch', t: 0, x: 0, y: 0, d: 0, v: 0, vy: 0, yaw: 0, lean: 0, leanV: 0, spin: 0, ground: true, crouch: 0, squash: 0, charge: -1, auto: 0, coyote: 0, air: 0, airT: 0, st: 'roll', stT: 0, side: 1, hard: 0, flail: 0, cp: null, plat: null, level: 0, step: 0, waitT: 0, pauseUntil: 0, close: 0, lost: 0, touchStick: 0, touchJump: false, inv: 0, got: 0, gaugeT: 0, turn: 0, said: {}, bodyTx: null, falls: 0 };
 const NARROW_IN = 0.24;
 function groundAt(x, d) { let best = null; for (const p of LV.plats) { if (p.sec !== G.sec) continue; const m = p.narrow ? NARROW_IN : 0.12; if (Math.abs(x - p.x) < p.w / 2 + m && d > p.d0 - 0.25 && d < p.d1 + 0.25 && (!best || p.y > best.y)) best = p; } return best; }
-function placeAt(p) { G.boost = 0; G.sec = p.sec; Object.assign(G, { flip: 0, x: p.x, y: p.y, d: p.rail ? p.d1 - 9 : Math.min(p.d0 + 2.2, (p.d0 + p.d1) / 2), v: 0, vy: 0, yaw: 0, lean: 0, leanV: 0, ground: true, crouch: 0, charge: -1, air: 0, airT: 0, st: 'roll', stT: 0, flail: 0, plat: p, hard: 0, inv: 1.2, waitT: 0, turn: 0, bodyTx: null }); if (p === LV.plats[0]) G.d = 0; camInit = true; }
-function startLevel(n, drop) { G.level = n; buildLevel(n % NL); G.cp = LV.plats[0]; G.said = {}; G.falls = 0; placeAt(G.cp); G.phase = 'play'; G.stT = 0; hopT = -1; if (drop) { G.y = 7; G.vy = -2; G.ground = false; G.air = G.crouch = 1; } caption('第 ' + (n + 1) + ' 關'); }
-const baseV = () => 4.3 + Math.min(1.4, [0, 1, 2, 1][G.level % NL] * 0.35 + save.round * 0.3);
+function placeAt(p) { G.boost = 0; G.sec = p.sec; Object.assign(G, { flip: 0, x: p.x, y: p.y, d: p.cps ? p.cps.filter(q => q <= G.fallD).pop() || p.cps[0] : Math.min(p.d0 + 2.2, (p.d0 + p.d1) / 2), v: 0, vy: 0, yaw: 0, lean: 0, leanV: 0, ground: true, crouch: 0, charge: -1, air: 0, airT: 0, st: 'roll', stT: 0, flail: 0, plat: p, hard: 0, inv: 1.2, waitT: 0, turn: 0, bodyTx: null }); if (p === LV.plats[0]) G.d = 0; camInit = true; }
+function startLevel(n, drop) { G.level = n; buildLevel(n % NL); G.cp = LV.plats[0]; G.said = {}; G.falls = G.oops = 0; G.kS = 0; placeAt(G.cp); G.phase = 'play'; G.stT = 0; hopT = -1; if (drop) { G.y = 7; G.vy = -2; G.ground = false; G.air = G.crouch = 1; } caption('第 ' + (n + 1) + ' 關'); }
+const baseV = () => 4.3 + Math.min(1.4, [0, 1, 2, 2][G.level % NL] * 0.35 + save.round * 0.3);
 const bodyMode = () => G.mode === 'body' && IN.bodyX != null && !IN.stick;
 
 function tip(side, bonk) { if (G.st !== 'roll' || G.inv > 0) return; G.st = 'tip'; G.stT = 0; G.side = side || (R() < 0.5 ? -1 : 1); G.charge = -1; G.auto = 0; SFX.tip(); say(bonk ? 'tip2' : 'tip1', 2); }
@@ -235,10 +236,12 @@ function update(dt) {
 
   /* --- 輸入 --- */
   const p = G.plat || LV.plats[0]; let steer = 0;
+  // 彎道離心力：越快甩越外面，要往內側站（轉）才過得去；失敗三次後放輕一點
+  G.kS += ((p.cps && G.ground ? curveK() * G.v * G.v * (G.oops >= 8 ? 0.2 : G.oops >= 5 ? 0.4 : G.oops >= 3 ? 0.65 : 1) : 0) - G.kS) * ease(dt, 2.6);
   if (bodyMode()) {                                          // 人站哪裡，起司輪就滾去哪裡
     let nx = p, k = clamp((G.d - (p.d1 - 5)) / 5, 0, 1); const i = LV.plats.indexOf(p); if (LV.plats[i + 1] && LV.plats[i + 1].sec === p.sec) nx = LV.plats[i + 1];
     const cx = lerp(p.cx, nx.cx, k), span = p.narrow ? p.span : lerp(p.span, nx.narrow ? 4 : nx.span, k);
-    G.bodyTx = cx + (IN.bodyX - 0.5) * span; steer = clamp((G.bodyTx - G.x) * 0.85, -0.85, 0.85);
+    G.bodyTx = cx + (IN.bodyX - 0.5) * span - clamp(G.kS * 1.4, -3.4, 3.4); steer = clamp((G.bodyTx - G.x) * 0.85, -0.85, 0.85);
   } else steer = IN.stick || G.touchStick;
   const sq = G.mode === 'body' && IN.squat, btn = IN.held.A || IN.held.B || G.touchJump || sq, pressed = IN.pressed.A || IN.pressed.B; KI.consume();
   G.lost = G.mode === 'body' && !IN.poseSeen && !IN.stick && !btn && !G.manual ? G.lost + dt : 0; if (G.lost > 1.5) { caption('站到鏡頭前面', 0.3); steer = 0; }
@@ -247,7 +250,7 @@ function update(dt) {
   if (G.st === 'fall') {                                     // 掉進雲海 → 黑幕 → 回到這塊平台
     G.vy -= 14 * dt; G.y += G.vy * dt; G.d += G.v * dt; G.x += Math.sin(G.yaw) * G.v * dt; G.v *= 1 - dt * 0.6; G.lean += (G.side * 1.1 - G.lean) * dt * 1.6; G.flail = 1; G.spin += G.v * dt / WR;
     $('fade').style.opacity = clamp((G.stT - 1.25) / 0.35, 0, 1);
-    if (G.stT > 1.8) { G.falls++; placeAt(G.cp); G.fadeIn = 0.5; } return;
+    if (G.stT > 1.8) { G.falls++; G.oops++; placeAt(G.cp); G.fadeIn = 0.5; } return;
   }
   if (G.fadeIn > 0) { G.fadeIn -= dt; $('fade').style.opacity = clamp(G.fadeIn / 0.5, 0, 1); }
 
@@ -258,6 +261,7 @@ function update(dt) {
     if (s >= T1 && !G.upS) { G.upS = true; SFX.up(); }
     G.flail = s < T1 ? 1 : Math.max(0, 1 - (s - T1) * 3); const nd = G.d + G.v * dt, g = groundAt(G.x, nd + 0.4 * Math.sign(G.v)); if (g) G.d = nd; else G.v = 0; G.spin += G.v * dt / WR; G.yaw *= 1 - dt * 2; G.crouch += (0 - G.crouch) * ease(dt, 10);
     const q = G.plat; if (q && !q.narrow) G.x = clamp(G.x, q.x - q.w / 2 + 0.9, q.x + q.w / 2 - 0.9); else if (q) G.x += (clamp(G.x, q.x - 0.45, q.x + 0.45) - G.x) * dt * 4;
+    if (q && q.cps) G.x += (clamp(G.x, q.x - q.w / 2 + 1.9, q.x + q.w / 2 - 1.9) - G.x) * ease(dt, 1.6);
     if (s > T2) { G.st = 'roll'; G.lean = 0; G.flail = 0; G.inv = 1; G.splat = G.upS = false; G.v = 0; } return;
   }
 
@@ -277,7 +281,13 @@ function update(dt) {
   const turning = Math.abs(G.yaw) > 0.8; if (turning) G.v = Math.min(G.v, 3.6);
   const yt = steer * (G.ground ? 0.72 : 0.5) * (G.v < 2 ? 1.2 : 1); G.yaw += (yt - G.yaw) * ease(dt, turning ? 2.6 : 4.5);
   const lt = steer * 0.36 + (turning ? -Math.sign(G.yaw) * 0.3 : 0) + clamp(curveK() * G.v * G.v * 0.13, -0.3, 0.3) + Math.sin(now * 2.3) * 0.035 * (1 + (G.v < 0.8 ? 1.4 : 0)); G.leanV += ((lt - G.lean) * 55 - G.leanV * 8) * dt; G.lean += G.leanV * dt;
-  const px = G.x; G.x += Math.sin(G.yaw) * Math.max(G.v, 1.2 * Math.abs(steer)) * dt; if (G.ground && G.plat && G.plat.rail) { G.x -= curveK() * G.v * G.v * 0.16 * dt; const m = G.plat.w / 2 - 0.85; if (Math.abs(G.x - G.plat.x) > m) { const sd = Math.sign(G.x - G.plat.x); G.x = G.plat.x + sd * m; if (G.yaw * sd > 0) G.yaw *= 1 - ease(dt, 9); } }   // 彎道會輕輕往外甩，繩欄擋住
+  const px = G.x; G.x += Math.sin(G.yaw) * Math.max(G.v, 1.2 * Math.abs(steer)) * dt;
+  if (G.ground && p.cps) {
+    if (!bodyMode()) G.x -= G.kS * 0.62 * dt; const dx = G.x - p.x, sd = Math.sign(dx), out = Math.abs(dx), z = p.rails.find(q => G.d < q.d1) || p.rails[p.rails.length - 1], fenced = z.side.includes(sd > 0 ? 'R' : 'L');
+    G.flail += ((out > p.w / 2 - (fenced ? 1.35 : 0.8) ? 0.55 : 0) - G.flail) * ease(dt, 9);          // 快到邊邊：手忙腳亂提醒
+    if (fenced && out > p.w / 2 - 0.62) { G.x = p.x + sd * (p.w / 2 - 0.62); if (G.inv <= 0) { SFX.bonk(); G.oops++; G.v *= 0.6; G.boost = 0; burst(G.x + sd * 0.4, G.y + 0.7, -G.d, 8, [0xcdb48c, 0xf5b61e], 2); tip(-sd); return; } }
+    if (!G.said.curve && curveK()) { G.said.curve = 1; caption(G.mode === 'body' ? '彎道！往內側站' : '彎道！往內側轉', 2); }
+  } else if (G.flail) G.flail *= 1 - ease(dt, 9);
   let nd = G.d + Math.cos(G.yaw) * G.v * dt; G.spin += G.v * dt / WR; G.step += G.v * dt * 2.6;
   // 搖桿打到底太久＝失去平衡（影片裡那一摔）；身體操控不會這樣，只有撞到東西才翻
   G.hard = Math.abs(IN.stick || G.touchStick) > 0.92 && G.ground && G.v > 3 ? G.hard + dt : 0; if (G.hard > 1.5) { G.hard = 0; tip(Math.sign(steer)); return; }
@@ -312,7 +322,7 @@ function update(dt) {
   } else {
     G.airT += dt; if (G.flip) G.flip = Math.min(1, G.flip + dt / 0.95); const y0 = G.y; G.vy -= 14 * dt; G.y += G.vy * dt;
     if (g && G.vy < 0 && G.y <= g.y && y0 > g.y - 0.55) { G.y = g.y; G.ground = true; G.squash = Math.min(1, -G.vy / 7); G.coyote = 0; SFX.land(); burst(G.x, G.y + 0.05, -G.d, 8, 0x6a4628, 1.7, 0.028); G.leanV += (R() - 0.5) * 2.4; if (G.vy < -4 && R() < 0.4 && G.airT > 0.6) say(pick(['nice1', 'nice2', 'nice3']), 1); G.vy = 0; G.flip = 0; G.landT = 0.38; setPlat(g); }
-    else if (G.y < -1.1 + (G.plat ? G.plat.y : 0)) { G.st = 'fall'; G.stT = 0; G.side = Math.sign(G.lean) || 1; SFX.fall(); say(pick(['fall1', 'fall2']), 3); return; }
+    else if (G.y < -1.1 + (G.plat ? G.plat.y : 0)) { G.st = 'fall'; G.stT = 0; G.fallD = G.d; G.side = G.plat && G.plat.cps && Math.abs(G.x) > G.plat.w / 2 ? Math.sign(G.x) : Math.sign(G.lean) || 1; SFX.fall(); say(pick(['fall1', 'fall2']), 3); return; }
   }
   if (G.landT > 0) G.landT -= dt;
   const low = !G.ground || G.charge >= 0 || G.auto > 0 || G.landT > 0; G.crouch += ((low ? 1 : 0) - G.crouch) * ease(dt, low ? 18 : 9); G.air += ((G.ground ? 0 : 1) - G.air) * ease(dt, G.ground ? 7 : 11); G.squash *= 1 - ease(dt, 9);
@@ -395,7 +405,7 @@ requestAnimationFrame(frame);
 function autoplay() {                                         // 自動玩家：對準下一塊平台、邊緣起跳、閃積木、跳矮欄
   const i = LV.plats.indexOf(G.plat), p = LV.plats[i], n = LV.plats[i + 1] && LV.plats[i + 1].sec === p.sec ? LV.plats[i + 1] : p; if (!p) return; let tx = clamp(G.x, n.x - n.w / 2 + 1.1, n.x + n.w / 2 - 1.1); if (n.narrow || n.move) tx = n.x; if (G.d < p.d0 + 1 || p.narrow) tx = clamp(tx, p.x - p.w / 2 + 0.9, p.x + p.w / 2 - 0.9);
   for (const o of LV.obs) if (o.sec === G.sec && o.kind === 'block' && !o.fly && o.d > G.d - 0.5 && o.d - G.d < 5.5 && Math.abs(o.x - tx) < 1.35) tx = o.x + (G.x >= o.x ? 1.5 : -1.5);
-  G.touchStick = clamp((tx - G.x) * 0.7, -0.85, 0.85); const hz = LV.obs.some(o => o.sec === G.sec && o.kind === 'hurdle' && !o.fly && o.d - G.d < 2.3 && o.d > G.d);
+  G.touchStick = clamp((tx - G.x) * 0.7 + (p.cps && !window.__noob ? G.kS * 0.62 / Math.max(3, G.v) / 0.72 : 0), -0.85, 0.85); const hz = LV.obs.some(o => o.sec === G.sec && o.kind === 'hurdle' && !o.fly && o.d - G.d < 2.3 && o.d > G.d);
   G.touchJump = false; if (G.ground && G.st === 'roll' && G.auto <= 0 && ((n !== p && n.d0 - p.d1 > 0.5 && p.d1 - G.d < 0.8) || hz)) G.auto = 0.6;
 }
 window.__start = n => { $('title').style.display = 'none'; $('hud').style.display = 'flex'; startLevel(n); };

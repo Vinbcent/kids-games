@@ -4,6 +4,7 @@
  *   stick      -1~1 搖桿／方向鍵／傾斜（左右）
  *   stickY     -1~1 搖桿／方向鍵（上下，往上是 +1）
  *   handY      0~1 手舉多高（0＝垂在腰邊、0.5＝胸口、1＝舉過頭；取比較高的那隻手）；看不到手是 null
+ *   squat      正在蹲（遲滯防抖；追蹤丟失會變 false，要分辨「站起來」和「丟失」請一起看 poseSeen）
  *   held.A/B   目前按著
  *   pressed.A/B 這一幀剛按下（遊戲讀完呼叫 consume() 清掉）
  *   shoulderW  肩寬佔畫面比例（護眼用）
@@ -29,7 +30,7 @@
   }
 
   const st = {
-    bodyX: null, handY: null, stick: 0, stickY: 0, held: { A: false, B: false }, pressed: { A: false, B: false },
+    bodyX: null, handY: null, squat: false, stick: 0, stickY: 0, held: { A: false, B: false }, pressed: { A: false, B: false },
     shoulderW: 0, poseSeen: false, pad: '', remote: false, room: '', camMsg: '', btnDevice: false, cameraOn: false,
   };
   const opts = { swingA: true, handsUpB: true };   // 沒有實體按鈕時的身體替代：甩手＝A、雙手高舉＝B
@@ -91,6 +92,22 @@
   const wristHist = []; let swingLock = 0, upSince = 0, upArmed = true, lastPollT = 0;
   const SWING_SPEED = 2.4, SWING_COOL = 0.45;
 
+  // 蹲下判定（與遊戲3／6 同一套門檻）：看得到腿用「大腿長÷軀幹長」，看不到腿改看肩膀掉多少
+  let standBaseY = 0;
+  function squatStep(lm) {
+    const v = i => lm[i].visibility ?? 1, sY = (lm[11].y + lm[12].y) / 2, sw = Math.abs(lm[11].x - lm[12].x);
+    const hipY = (lm[23].y + lm[24].y) / 2, kneeY = (lm[25].y + lm[26].y) / 2;
+    // 基準線：往上立刻跟、往下慢慢跟；蹲著的時候幾乎不動，否則蹲久了會被誤判成站起來
+    if (!standBaseY) standBaseY = sY; else standBaseY += (sY - standBaseY) * (sY < standBaseY ? 0.5 : st.squat ? 0.0015 : 0.02);
+    if (Math.min(v(23), v(24), v(25), v(26)) > 0.55) {
+      const ratio = (kneeY - hipY) / Math.max(0.02, hipY - sY);
+      st.squat = st.squat ? ratio <= 0.72 : ratio < 0.48;
+    } else {
+      const drop = sY - standBaseY, band = sw * 0.6;
+      st.squat = st.squat ? drop >= band * 0.55 : drop > band;
+    }
+  }
+
   async function startCamera(videoEl) {
     video = videoEl;
     st.camMsg = '正在啟動鏡頭…';
@@ -135,6 +152,8 @@
         st.bodyX = fX.f(Math.max(0, Math.min(1, (cx - 0.2) / 0.6)), nowT);   // 站在畫面中間六成就能走完全場
         const sy = (lm[11].y + lm[12].y) / 2, sw = st.shoulderW;
 
+        squatStep(lm);
+
         // 手的高度：比較高的那隻手腕相對肩線的位置（以肩寬為單位），腰邊 0 → 舉過頭 1
         let hv = null;
         if (sw > 0.02) for (const i of [15, 16]) if (vis(i)) { const v = (sy - lm[i].y) / sw; if (hv == null || v > hv) hv = v; }
@@ -160,7 +179,8 @@
         }
       }
     }
-    if (nowT - lastSeen > 700) { st.bodyX = null; st.handY = null; fX.reset(); fH.reset(); wristHist.length = 0; upSince = 0; upArmed = true; }
+    if (nowT - lastSeen > 700) { st.bodyX = null; st.handY = null; st.squat = false; fX.reset(); fH.reset(); wristHist.length = 0; upSince = 0; upArmed = true; }
+    if (nowT - lastSeen > 2000) standBaseY = 0;
     st.poseSeen = st.bodyX != null;
   }
 
@@ -185,6 +205,7 @@
     state: st, opts, startCamera, startRemote, poll,
     consume() { st.pressed.A = st.pressed.B = false; },
     virt(name, on) { raw.virt[name] = !!on; },      // 畫面按鈕與自動測試用
+    squatStep,                                       // 測試用：餵假骨架
     pulse(name) { raw.pulse[name] = true; },
   };
 })();

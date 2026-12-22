@@ -1,6 +1,6 @@
 {"_scene":"You are the cheerful narrator of a children's video game about a little white mouse balancing on a rolling cheese wheel above the clouds. Playful, warm, energetic, clearly articulated, talking to a 5-year-old.",
 "start":{"text":"Hop on the cheese! Let's roll!","dir":"excited, bouncy, a burst on 'roll'"},
-"jump":{"text":"Hands up to jump!","dir":"clear and encouraging instruction, rising"},
+"jump":{"text":"Squat down low... and jump up!","dir":"start low and slow on squat, then burst upward on jump up"},
 "nice1":{"text":"Nice jump!","dir":"short and delighted"},
 "nice2":{"text":"Wheee!","dir":"gleeful, sliding pitch"},
 "nice3":{"text":"Super hop!","dir":"short, impressed"},

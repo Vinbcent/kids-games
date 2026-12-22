@@ -43,14 +43,14 @@ function burst(x, y, z, n, c, sp = 1.6, s = 0.035, life = 0.7) { for (let i = 0;
 
 /* ===================== 聲音（running 才排音、切背景靜音、發聲上限） ===================== */
 let AC = null, MASTER = null, roll = null; const VO = {}, recent = []; let voSrc = null, voUntil = 0, voPrio = 0;
-const LINES = { start: "Hop on the cheese! Let's roll!", jump: 'Hands up to jump!', nice1: 'Nice jump!', nice2: 'Wheee!', nice3: 'Super hop!', tip1: 'Whoa, whoa, whoa... Splat!', tip2: 'Oopsie! Up we go!', fall1: 'Aaaah! Into the clouds!', fall2: 'Bye bye, cheese! Try again!', narrow: 'Careful... skinny bridge!', blocks: 'Watch out for the blocks!', win: 'You did it! Cheese party!', next: 'Next course! Ready? Roll!', close: 'Too close! Take a big step back!' };
+const LINES = { start: "Hop on the cheese! Let's roll!", jump: 'Squat down low... and jump up!', nice1: 'Nice jump!', nice2: 'Wheee!', nice3: 'Super hop!', tip1: 'Whoa, whoa, whoa... Splat!', tip2: 'Oopsie! Up we go!', fall1: 'Aaaah! Into the clouds!', fall2: 'Bye bye, cheese! Try again!', narrow: 'Careful... skinny bridge!', blocks: 'Watch out for the blocks!', win: 'You did it! Cheese party!', next: 'Next course! Ready? Roll!', close: 'Too close! Take a big step back!' };
 function initAudio() {
   if (AC) { AC.resume(); return; }
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
   MASTER = AC.createGain(); MASTER.gain.value = 0.6; MASTER.connect(AC.destination); AC.resume();
   const b = AC.createBuffer(1, AC.sampleRate, AC.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { l = l * 0.96 + (R() * 2 - 1) * 0.04; d[i] = l * 6; }
   const s = AC.createBufferSource(); s.buffer = b; s.loop = true; const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 240; const g = AC.createGain(); g.gain.value = 0; s.connect(f); f.connect(g); g.connect(MASTER); s.start(); roll = { g, f, s };
-  for (const id in LINES) fetch(`snd/${id}.mp3?v=1`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(a => AC.decodeAudioData(a)).then(a => VO[id] = a).catch(() => {});
+  for (const id in LINES) fetch(`snd/${id}.mp3?v=2`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(a => AC.decodeAudioData(a)).then(a => VO[id] = a).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { const h = document.visibilityState === 'hidden'; if (MASTER) MASTER.gain.value = h ? 0 : 0.6; if (h) { stopVo(); try { speechSynthesis.cancel(); } catch (e) {} } else if (AC) AC.resume(); });
 addEventListener('pointerdown', () => { if (AC) AC.resume(); });
@@ -169,7 +169,7 @@ function update(dt) {
     const cx = lerp(p.cx, nx.cx, p.w > 15 ? clamp((G.d - p.d0) / (p.l * 0.6), 0, 1) : k), span = p.narrow ? p.span : lerp(p.span, nx.narrow ? 4 : nx.span, k);
     G.bodyTx = cx + (IN.bodyX - 0.5) * span; steer = clamp((G.bodyTx - G.x) * 0.85, -0.85, 0.85);
   } else steer = IN.stick || G.touchStick;
-  const btn = IN.held.A || IN.held.B || G.touchJump, pressed = IN.pressed.A || IN.pressed.B; KI.consume();
+  const sq = G.mode === 'body' && IN.squat, btn = IN.held.A || IN.held.B || G.touchJump || sq, pressed = IN.pressed.A || IN.pressed.B; KI.consume();
   G.lost = G.mode === 'body' && !IN.poseSeen && !IN.stick && !btn && !G.manual ? G.lost + dt : 0; if (G.lost > 1.5) { caption('站到鏡頭前面', 0.3); steer = 0; }
   if (G.inv > 0) G.inv -= dt; G.stT += dt;
 
@@ -193,8 +193,10 @@ function update(dt) {
   /* --- 滾動 --- */
   const want = G.lost > 1.5 ? 0 : baseV() * (IN.stickY > 0.3 ? 1.25 : IN.stickY < -0.3 && !bodyMode() ? 0 : 1); let tv = want;
   const ahead = groundAt(G.x, G.d + 1.0) , near = G.ground && !groundAt(G.x, G.d + 2.2), assist = G.level === 0 || G.falls >= 2;   // 第一關（或連掉兩次後）會自己停在邊邊等
-  if (G.ground && near) tv *= 0.7; if (G.ground && !ahead && assist && G.charge < 0) { tv = 0; G.v = Math.min(G.v, 1.2); if (!groundAt(G.x, G.d + 0.35)) G.v = 0; }
-  G.waitT = G.ground && tv === 0 && G.lost <= 1.5 && G.inv <= 0 ? G.waitT + dt : 0; if (G.waitT > 1.2) { G.waitT = -4; say('jump', 1); caption(G.mode === 'body' && !IN.btnDevice ? '雙手舉高，跳！' : '跳！', 1.8); }
+  // 蹲著＝煞車慢慢滾，到邊緣會停下來等他站起來；身體操控的邊緣減速區也比較長
+  if (sq && G.ground) tv *= 0.5;
+  if (G.ground && (near || (G.mode === 'body' && !groundAt(G.x, G.d + 3.6)))) tv *= G.mode === 'body' ? 0.6 : 0.7; if (G.ground && !ahead && (sq || (assist && G.charge < 0))) { tv = 0; G.v = Math.min(G.v, 1.2); if (!groundAt(G.x, G.d + 0.35)) G.v = 0; }
+  G.waitT = G.ground && tv === 0 && G.lost <= 1.5 && G.inv <= 0 && G.charge < 0 ? G.waitT + dt : 0; if (G.waitT > 1.2) { G.waitT = -4; say('jump', 1); caption(G.mode === 'body' && !IN.btnDevice ? '蹲下去…站起來跳！' : '跳！', 1.8); }
   if (G.ground) G.v += clamp(tv - G.v, -7 * dt, 3.4 * dt);
   const yt = steer * (G.ground ? 0.72 : 0.5) * (G.v < 2 ? 1.2 : 1); G.yaw += (yt - G.yaw) * ease(dt, 4.5);
   const lt = steer * 0.36 + Math.sin(now * 2.3) * 0.035 * (1 + (G.v < 0.8 ? 1.4 : 0)); G.leanV += ((lt - G.lean) * 55 - G.leanV * 8) * dt; G.lean += G.leanV * dt;
@@ -212,9 +214,13 @@ function update(dt) {
   G.d = nd;
 
   /* --- 跳 --- */
-  if (btn && G.charge < 0 && G.ground && !G.auto) { if (!G.btnWas) G.charge = 0; } else if (pressed && !btn && !G.auto) G.auto = 0.6;
+  if (btn && G.charge < 0 && G.ground && !G.auto) { if (!G.btnWas || sq) { G.charge = 0; G.bySquat = sq; } } else if (pressed && !btn && !G.auto) G.auto = 0.6;
   G.btnWas = btn;
-  if (G.charge >= 0 && G.ground) { G.charge = Math.min(1, G.charge + dt / 0.65); if (!btn && G.charge > 0.12) jump(G.charge); }
+  if (G.charge >= 0 && G.ground) { G.charge = Math.min(1, G.charge + dt / 0.65); 
+    if (G.bySquat) {                                         // 蹲＝蓄力，站起來＝跳；蹲太短（落地屈膝）或人不見了就取消
+      if (G.charge >= 1 && sq) caption('站起來，跳！', 0.3);
+      if (!btn) { if (IN.poseSeen && G.charge > 0.22) jump(G.charge); else G.charge = -1; G.bySquat = false; }
+    } else if (!btn && G.charge > 0.12) jump(G.charge); }
   if (G.auto > 0) { G.auto -= dt; if (G.ground && G.auto < 0.5) jump(0.45); }
 
   const g = groundAt(G.x, G.d);
@@ -272,7 +278,8 @@ addEventListener('pointerdown', e => { if (G.phase === 'title' || e.target.tagNa
 addEventListener('pointermove', e => { const t = touches.get(e.pointerId); if (t) { t.x = e.clientX; sync(); } });
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { touches.delete(e.pointerId); sync(); });
 function sync() { G.touchStick = 0; G.touchJump = false; for (const t of touches.values()) if (t.jump) G.touchJump = true; else G.touchStick = clamp((t.x - t.x0) / (Math.min(innerWidth, innerHeight) * 0.16), -0.9, 0.9); $('jump').classList.toggle('on', G.touchJump); }
-function begin(mode) { G.mode = mode; $('title').style.display = 'none'; $('hud').style.display = 'flex'; $('cnt').textContent = save.cheese; $('jump').style.display = mode === 'touch' && matchMedia('(pointer:coarse)').matches ? 'flex' : 'none'; startLevel(save.level); say('start', 4); try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {} }
+function begin(mode) { G.mode = mode; KI.opts.swingA = KI.opts.handsUpB = false;   // 站起來時手會亂揮，揮手與舉手不再當成跳
+  $('title').style.display = 'none'; $('hud').style.display = 'flex'; $('cnt').textContent = save.cheese; $('jump').style.display = mode === 'touch' && matchMedia('(pointer:coarse)').matches ? 'flex' : 'none'; startLevel(save.level); say('start', 4); try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {} }
 $('btnTouch').onclick = () => { initAudio(); begin('touch'); };
 $('btnBody').onclick = async () => { initAudio(); $('btnBody').disabled = true; const iv = setInterval(() => $('loading').textContent = IN.camMsg, 200); try { await KI.startCamera($('cam')); $('cam').style.display = 'block'; begin('body'); } catch (e) { $('loading').textContent = '鏡頭打不開，請允許使用鏡頭，或改用手指玩'; } clearInterval(iv); $('btnBody').disabled = false; };
 if (!Q.has('demo')) { KI.startRemote(); setInterval(() => { if (IN.room) $('roomCode').textContent = IN.room; }, 500); }

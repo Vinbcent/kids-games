@@ -1,5 +1,6 @@
 // 場景：材質、天空雲海、木平台、道具。座標：前進方向是 -Z（程式裡用 d 表示前進距離，z = -d）
 import * as THREE from 'three';
+import { GEO } from './models.js?v=1';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -30,7 +31,7 @@ export const M = {
   white: std({ color: 0xf0e8de, roughness: 0.5 }), redp: std({ color: 0xc0202a, roughness: 0.5 }), bluep: std({ color: 0x2b78b4, roughness: 0.5 }),
   cheeseY: std({ color: 0xf5b61e, roughness: 0.45 }), hole: std({ color: 0xc27c10, roughness: 0.7 }),
 };
-for (const k in COL) M['bar_' + k] = std({ color: COL[k], roughness: 0.5 });
+for (const k in COL) M['bar_' + k] = std({ color: COL[k], roughness: 0.46, bumpMap: T.wood, bumpScale: 0.9 });
 
 /* ---------- 天空與雲海 ---------- */
 export function makeSky(scene) {
@@ -131,8 +132,9 @@ export function makeHurdle(w) {                       // 要跳過去的紅白�
 }
 export function wedgeGeo(r = 1, h = 0.5, ang = 0.85) { const s = new THREE.Shape(); s.moveTo(0, 0); s.absarc(0, 0, r, -ang / 2, ang / 2); s.lineTo(0, 0);
   return new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: true, bevelSize: r * 0.05, bevelThickness: r * 0.05, bevelSegments: 2, curveSegments: 10 }).translate(-r * 0.6, 0, -h / 2); }
-const wG = wedgeGeo(0.42, 0.2), hG = new THREE.SphereGeometry(0.055, 8, 6);
-export function makeWedge(k = 1) { const G = new THREE.Group(); G.add(mesh(wG, M.cheeseY)); for (const [x, y] of [[0.02, 0.03], [0.1, -0.09], [-0.1, 0]]) for (const s of [-1, 1]) G.add(at(mesh(hG, M.hole, false), x, y, s * 0.1)); G.scale.setScalar(k); return G; }
+const towerM = std({ vertexColors: true, roughness: 0.42 });
+const wedgeM = std({ vertexColors: true, roughness: 0.4 });
+export function makeWedge(k = 1) { const G = new THREE.Group(); G.add(mesh(GEO.wedge, wedgeM)); G.scale.setScalar(k); return G; }
 
 /* ---------- 轉角箭頭、彈跳床、終點派對 ---------- */
 let arrowT = null;
@@ -157,13 +159,12 @@ export function makeBalloons(n = 5) {
   const G = new THREE.Group(), bg = new THREE.SphereGeometry(0.36, 16, 12).scale(1, 1.18, 1); G.userData.bl = [];
   for (let i = 0; i < n; i++) { const b = new THREE.Group(), a = i / n * 6.283, x = Math.cos(a) * 0.42, z = Math.sin(a) * 0.42, y = 2.5 + rnd() * 0.8; b.add(mesh(bg, pal[i % 4]), at(mesh(new THREE.ConeGeometry(0.07, 0.1, 8), pal[i % 4], false), 0, -0.45, 0)); b.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, -0.45, 0), new THREE.Vector3(-x * 0.3, -1.2, -z * 0.3), new THREE.Vector3(-x, -y, -z)]), 8, 0.01, 4), M.white, false)); b.position.set(x, y, z); b.userData.v = 1.4 + rnd() * 1.4; G.add(b); G.userData.bl.push(b); } return G;
 }
-export function makeTower() {                          // 三層起司蛋糕塔，頂面高 TOWER_H
-  const G = new THREE.Group(); let y = 0;
-  for (const [r, h, hole] of [[3.1, 0.95, 13], [2.25, 0.85, 10], [1.45, 0.8, 7]]) {
-    G.add(at(mesh(new THREE.CylinderGeometry(r, r, h, 56), M.cheeseY), 0, y + h / 2, 0)); G.add(at(mesh(new THREE.TorusGeometry(r, 0.09, 8, 56).rotateX(Math.PI / 2), M.white), 0, y + h, 0)); G.add(at(mesh(new THREE.CylinderGeometry(r + 0.02, r + 0.02, 0.2, 56, 1, true), M.redp), 0, y + 0.16, 0));
-    const hs = []; for (let i = 0; i < hole; i++) { const a = (i + rnd() * 0.6) / hole * 6.283; hs.push(new THREE.SphereGeometry(0.1 + rnd() * 0.13, 12, 8).scale(1, 1, 0.3).translate(0, 0, r).rotateY(a).translate(0, y + 0.42 + rnd() * (h - 0.62), 0)); } G.add(mesh(mergeGeometries(hs), M.hole, false));
-    const bs = []; for (let i = 0; i < hole + 3; i++) { const a = i / (hole + 3) * 6.283; bs.push(new THREE.SphereGeometry(0.085, 10, 8).translate(Math.sin(a) * r, y + h + 0.11, Math.cos(a) * r)); } G.add(mesh(mergeGeometries(bs), M.flame, false)); y += h;
-  } return G;
+export function makeTower() {                          // 三層起司蛋糕塔（tools/sculpt.py 雕的），頂面高 TOWER_H
+  const G = new THREE.Group(), bs = [], rs = []; let y = 0; G.add(mesh(GEO.tower, towerM));
+  for (const [r, h, n] of [[3.1, 0.95, 16], [2.25, 0.85, 13], [1.45, 0.8, 10]]) {
+    rs.push(new THREE.CylinderGeometry(r + 0.035, r + 0.035, 0.2, 64, 1, true).translate(0, y + 0.16, 0));
+    for (let i = 0; i < n; i++) { const a = i / n * 6.283; bs.push(new THREE.SphereGeometry(0.075, 12, 9).translate(Math.sin(a) * r, y + h + 0.12, Math.cos(a) * r)); } y += h;
+  } G.add(mesh(mergeGeometries(rs), M.redp), mesh(mergeGeometries(bs), M.flame, false)); return G;
 }
 export const TOWER_H = 2.6;
 export function makeCarpet(w, l) { const G = new THREE.Group(); G.add(at(mesh(new THREE.BoxGeometry(w, 0.03, l), M.redp, false), 0, 0.015, 0)); for (const s of [-1, 1]) G.add(at(mesh(new THREE.BoxGeometry(0.14, 0.04, l), M.cheeseY, false), s * (w / 2 - 0.14), 0.02, 0)); return G; }
@@ -191,20 +192,13 @@ function bandTexture() {
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; return t;
 }
+function badgeTexture() { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#5a2c18'; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill(); g.strokeStyle = g.fillStyle = '#d9a75e'; g.lineWidth = 9;
+  g.beginPath(); g.arc(128, 128, 108, 0, 7); g.stroke(); g.lineWidth = 12; for (const s of [-1, 1]) { g.beginPath(); g.arc(128 + s * 50, 92, 26, 0, 7); g.stroke(); } g.fillStyle = '#5a2c18'; g.beginPath(); g.ellipse(128, 142, 56, 46, 0, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#d9a75e'; for (const s of [-1, 1]) { g.beginPath(); g.arc(128 + s * 20, 134, 8, 0, 7); g.fill(); } g.beginPath(); g.ellipse(128, 160, 11, 8, 0, 0, 7); g.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 export function makeWheel() {
-  const G = new THREE.Group(), pts = [], r = 0.13, hw = WW / 2, bw = 0.175;
-  pts.push([0, hw]); pts.push([WR * 0.45, hw + 0.012]); pts.push([WR - r, hw]);
-  for (let i = 1; i <= 7; i++) { const a = i / 7 * Math.PI / 2; pts.push([WR - r + Math.sin(a) * r, hw - r + Math.cos(a) * r]); }
-  pts.push([WR, bw + 0.03]); pts.push([WR - 0.02, bw + 0.008]); pts.push([WR - 0.06, bw]);
-  const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), 56), N = pts.length;
-  const arc = [0]; for (let i = 1; i < N; i++) arc[i] = arc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-  const p = g.attributes.position, uv = g.attributes.uv;
-  for (let i = 0; i < p.count; i++) { const j = i % N, a = Math.atan2(p.getZ(i), p.getX(i)), q = j ? arc[j] / arc[N - 1] * 0.485 : 0; uv.setXY(i, 0.5 + Math.sin(a) * q, 0.5 + Math.cos(a) * q); }
-  const mat = new THREE.MeshStandardMaterial({ color: 0xe6d2c0, map: T.cheese, bumpMap: T.cheese, bumpScale: 2.2, roughness: 0.42, side: THREE.DoubleSide });
-  const rim = new THREE.LatheGeometry(pts.slice(3).map(q => new THREE.Vector2(q[0] + 0.002, q[1] + 0.002)), 72);
-  { const ru = rim.attributes.uv; for (let i = 0; i < ru.count; i++) ru.setXY(i, ru.getX(i) * 9, ru.getY(i) * 0.6); }
-  const rimM = new THREE.MeshStandardMaterial({ color: 0xd39632, roughness: 0.36, bumpMap: T.cloud, bumpScale: 1.6, side: THREE.DoubleSide });
-  for (const s of [1, -1]) { const m = new THREE.Group(); m.add(mesh(g, mat), mesh(rim, rimM)); m.rotation.z = -s * Math.PI / 2; G.add(m); }
-  const b = new THREE.CylinderGeometry(WR - 0.012, WR - 0.012, bw * 2, 64, 1, true); b.rotateZ(Math.PI / 2);
-  G.add(mesh(b, new THREE.MeshStandardMaterial({ map: bandTexture(), roughness: 0.5 }))); return G;
+  const G = new THREE.Group(), bw = 0.175, mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, bumpMap: T.cheese, bumpScale: 0.8, roughness: 0.46, clearcoat: 0.35, clearcoatRoughness: 0.38 });
+  const bm = new THREE.MeshStandardMaterial({ map: badgeTexture(), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
+  for (const s of [1, -1]) { const m = new THREE.Group(), d = new THREE.Mesh(new THREE.CircleGeometry(0.19, 40).rotateX(-Math.PI / 2), bm); d.position.y = WW / 2 + 0.036; d.receiveShadow = true; m.add(mesh(GEO.cheese, mat), d); m.rotation.z = -s * Math.PI / 2; G.add(m); }
+  const b = new THREE.CylinderGeometry(WR - 0.022, WR - 0.022, bw * 2 + 0.02, 72, 1, true); b.rotateZ(Math.PI / 2);
+  G.add(mesh(b, new THREE.MeshStandardMaterial({ map: bandTexture(), roughness: 0.55 }))); return G;
 }

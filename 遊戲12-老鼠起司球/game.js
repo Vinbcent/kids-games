@@ -1,7 +1,7 @@
 // 滾滾起司鼠：關卡、物理、鏡頭、聲音。測試勾子在最下面（__start／__step／__state）
 import * as THREE from 'three';
-import { T, M, COL, texReady, reseed, rnd, makeSky, makePlatform, makeFence, makeLamp, makeBlock, makeSign, makeGate, makeHurdle, makeWedge, makeWheel, wedgeGeo, makeArrow, makePad, makeBunting, makeBalloons, makeTower, TOWER_H, makeCarpet, makeArch, at, WR, WW } from './world.js?v=3';
-import { makeMouse } from './mouse.js?v=3';
+import { T, M, COL, texReady, reseed, rnd, makeSky, makePlatform, makeFence, makeLamp, makeBlock, makeSign, makeGate, makeHurdle, makeWedge, makeWheel, wedgeGeo, makeArrow, makePad, makeBunting, makeBalloons, makeTower, TOWER_H, makeCarpet, makeArch, at, WR, WW } from './world.js?v=4';
+import { makeMouse } from './mouse.js?v=4';
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 const KI = window.KidInput, IN = KI.state;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, ease = (dt, r) => 1 - Math.exp(-dt * r), R = Math.random;
@@ -366,11 +366,13 @@ function autoplay() {                                         // 自動玩家：
 window.__start = n => { $('title').style.display = 'none'; $('hud').style.display = 'flex'; startLevel(n); };
 window.__step = (ms, auto, fn) => { manual = true; for (let i = 0; i < ms / (1000 / 60); i++) { if (auto) autoplay(); if (fn) fn(G); update(1 / 60); present(1 / 60); } };
 window.__state = () => ({ phase: G.phase, st: G.st, level: G.level, x: +G.x.toFixed(2), y: +G.y.toFixed(2), d: +G.d.toFixed(2), v: +G.v.toFixed(2), sec: G.sec, plat: LV.plats.indexOf(G.plat), falls: G.falls, got: G.got, total: LV.cheese.length });
+let iconP = null;
 window.__iconFrame = k => {                                    // 選單動態圖示：左轉→跳→右轉，透明背景一格
-  manual = true; const w = 2 * Math.PI, j = clamp((k - 0.3) / 0.4, 0, 1), up = Math.sin(j * Math.PI), jumping = up > 0.01; scene.children.forEach(o => { if (!o.isLight && o !== hero && o !== sun.target) o.visible = false; });
-  G.phase = 'title'; G.sec = 0; G.x = G.d = 0; G.y = up * 1.05; G.yaw = Math.sin(k * w) * 0.75; G.lean = -Math.sin(k * w) * 0.26; G.spin = k * w; G.v = 4; G.step = k * w * 3; G.crouch = 0; G.air = up * 0.7; G.flip = 0; G.st = 'roll'; G.turn = 0; G.t = 5 + Math.sin(k * w) * 0.15; G.squash = Math.max(0, 1 - Math.abs(k - 0.74) * 14) + Math.max(0, 1 - Math.abs(k - 0.27) * 16) * 0.7; present(0.001);
+  manual = true; const w = 2 * Math.PI, j = clamp((k - 0.3) / 0.4, 0, 1), up = Math.sin(j * Math.PI), jumping = up > 0.01; scene.children.forEach(o => { if (!o.isLight && o !== hero && o !== sun.target && o !== iconP) o.visible = false; });
+  if (!iconP) { reseed(5); iconP = makePlatform({ w: 5, l: 2.5, bar: 'yellow' }); iconP.rotation.y = Math.PI; scene.add(iconP); }
+  G.phase = 'title'; G.sec = 0; G.d = 0; G.x = -Math.cos(k * w) * 0.95; G.y = up * 0.95; G.yaw = Math.sin(k * w) * 0.75; G.lean = -Math.sin(k * w) * 0.26; G.spin = k * w; G.v = 4; G.step = k * w * 3; G.crouch = 0; G.air = up * 0.7; G.flip = 0; G.st = 'roll'; G.turn = 0; G.t = 5 + Math.sin(k * w) * 0.15; G.squash = Math.max(0, 1 - Math.abs(k - 0.74) * 14) + Math.max(0, 1 - Math.abs(k - 0.27) * 16) * 0.7; present(0.001);
   mouse.pose({ crouch: 0, air: G.air, step: G.step, moving: jumping ? 0.2 : 1, lean: G.lean, flail: 0, t: G.t, dance: up > 0.25 });
-  camera.position.set(-2.3, 2.7, -6.2); camera.lookAt(0, 2.15, 0); camera.fov = 46; renderer.toneMappingExposure = 1.35; camera.updateProjectionMatrix(); sun.position.set(-9, 13, -12); sun.target.position.set(0, 1, 0); renderer.setClearColor(0, 0); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png');
+  camera.position.set(-1.5, 3.1, -7.2); camera.lookAt(0, 1.6, 0); camera.fov = 45; renderer.toneMappingExposure = 1.35; camera.updateProjectionMatrix(); sun.position.set(-9, 13, -12); sun.target.position.set(0, 1, 0); renderer.setClearColor(0, 0); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png');
 };
 window.__G = G; window.__LV = LV; window.__tip = tip; window.__render = () => renderer.render(scene, camera);
 // ?demo=關卡&t=毫秒&pose=tipR|tipL|jump|hold|title|win&d=位置 → 直接渲染那一格（截圖用）

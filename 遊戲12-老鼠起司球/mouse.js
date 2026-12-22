@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 const V = THREE.Vector3, lerp = THREE.MathUtils.lerp;
 function noiseTex() { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), d = g.createImageData(128, 128); for (let i = 0; i < d.data.length; i += 4) { const v = 150 + Math.random() * 105; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 5); return t; }
-export function makeMouse() {
+export function makeMouse(scarfColor = 0xbb0f18) {
   const nt = noiseTex();
   const S = (c, r = 0.8, x = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: r }, x));
   const fur = new THREE.MeshPhysicalMaterial({ color: 0xe0d5ca, roughness: 0.85, bumpMap: nt, bumpScale: 0.5, sheen: 0.4, sheenRoughness: 0.6, sheenColor: 0xffffff });
-  const pink = S(0xd98a80, 0.6), inner = S(0xe3a79d, 0.75), red = S(0xbb0f18, 0.8, { bumpMap: nt, bumpScale: 0.8, side: THREE.DoubleSide }), white = S(0xeee6df, 0.8, { side: THREE.DoubleSide }), black = S(0x0b0808, 0.12);
+  const pink = S(0xd98a80, 0.6), inner = S(0xe3a79d, 0.75), red = S(scarfColor, 0.8, { bumpMap: nt, bumpScale: 0.8, side: THREE.DoubleSide }), white = S(0xeee6df, 0.8, { side: THREE.DoubleSide }), black = S(0x0b0808, 0.12);
   const mk = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.position.set(x, y, z); return o; };
   const sph = (a, b, c, seg = 24) => new THREE.SphereGeometry(1, seg, seg * 0.75 | 0).scale(a, b, c);
   const root = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group(); root.add(body);

@@ -134,6 +134,44 @@ export function wedgeGeo(r = 1, h = 0.5, ang = 0.85) { const s = new THREE.Shape
 const wG = wedgeGeo(0.42, 0.2), hG = new THREE.SphereGeometry(0.055, 8, 6);
 export function makeWedge(k = 1) { const G = new THREE.Group(); G.add(mesh(wG, M.cheeseY)); for (const [x, y] of [[0.02, 0.03], [0.1, -0.09], [-0.1, 0]]) for (const s of [-1, 1]) G.add(at(mesh(hG, M.hole, false), x, y, s * 0.1)); G.scale.setScalar(k); return G; }
 
+/* ---------- 轉角箭頭、彈跳床、終點派對 ---------- */
+let arrowT = null;
+export function makeArrow(turn) {                     // turn=1 右轉、-1 左轉
+  if (!arrowT) { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#f1e6d2'; g.fillRect(0, 0, 256, 128); g.strokeStyle = '#1f6db0'; g.lineWidth = 16; g.strokeRect(8, 8, 240, 112);
+    g.strokeStyle = '#c0202a'; g.lineWidth = 17; g.lineCap = g.lineJoin = 'round'; for (const x of [70, 118, 166]) { g.beginPath(); g.moveTo(x, 36); g.lineTo(x + 28, 64); g.lineTo(x, 92); g.stroke(); } arrowT = new THREE.CanvasTexture(c); arrowT.colorSpace = THREE.SRGBColorSpace; }
+  const G = new THREE.Group(), b = mesh(new RoundedBoxGeometry(3, 1.5, 0.14, 2, 0.05), M.bluep); G.add(b); const f = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.42), new THREE.MeshStandardMaterial({ map: arrowT, roughness: 0.6 })); f.position.z = 0.08; if (turn < 0) f.rotation.z = Math.PI; G.add(f); G.position.y = 3.5; G.scale.setScalar(1.25);
+  const W = new THREE.Group(); W.add(G); for (const s of [-1, 1]) W.add(at(mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.2, 10).translate(0, 1.6, 0), M.post), s * 1.1, 0, 0)); return W;
+}
+export function makePad(w) {                           // 整條寬的彈跳床，滾上去就彈高
+  const G = new THREE.Group(), n = Math.round(w / 0.62); G.add(at(mesh(new RoundedBoxGeometry(w, 0.16, 1.5, 2, 0.05), M.bluep), 0, 0.06, 0)); const T = new THREE.Group(); G.add(T); G.userData.top = T;
+  for (let i = 0; i < n; i++) T.add(at(mesh(new RoundedBoxGeometry(w / n * 0.96, 0.12, 1.26, 2, 0.05), i % 2 ? M.white : M.redp), -w / 2 + w / n * (i + 0.5), 0.18, 0)); return G;
+}
+const pal = [0xe8a90c, 0x2b78b4, 0xc0202a, 0x6fae6a, 0xf0e8de].map(c => std({ color: c, roughness: 0.55, side: THREE.DoubleSide }));
+export function makeBunting(x0, y0, z0, x1, y1, z1, sag = 0.7) {      // 三角旗串
+  const G = new THREE.Group(), len = Math.hypot(x1 - x0, y1 - y0, z1 - z0), n = Math.round(len / 0.62), P = q => new THREE.Vector3(x0 + (x1 - x0) * q, y0 + (y1 - y0) * q - sag * 4 * q * (1 - q), z0 + (z1 - z0) * q), sets = pal.map(() => []);
+  const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-0.2, 0, 0, 0.2, 0, 0, 0, -0.44, 0], 3)); tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2)); tri.computeVertexNormals(); const ang = Math.atan2(-(z1 - z0), x1 - x0);
+  for (let i = 0; i < n; i++) { const p = P((i + 0.5) / n); sets[i % pal.length].push(tri.clone().rotateY(ang).translate(p.x, p.y, p.z)); }
+  sets.forEach((s, i) => s.length && G.add(mesh(mergeGeometries(s), pal[i]))); G.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([0, .125, .25, .375, .5, .625, .75, .875, 1].map(P)), 24, 0.018, 4), M.white, false)); return G;
+}
+export function makeBalloons(n = 5) {
+  const G = new THREE.Group(), bg = new THREE.SphereGeometry(0.36, 16, 12).scale(1, 1.18, 1); G.userData.bl = [];
+  for (let i = 0; i < n; i++) { const b = new THREE.Group(), a = i / n * 6.283, x = Math.cos(a) * 0.42, z = Math.sin(a) * 0.42, y = 2.5 + rnd() * 0.8; b.add(mesh(bg, pal[i % 4]), at(mesh(new THREE.ConeGeometry(0.07, 0.1, 8), pal[i % 4], false), 0, -0.45, 0)); b.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, -0.45, 0), new THREE.Vector3(-x * 0.3, -1.2, -z * 0.3), new THREE.Vector3(-x, -y, -z)]), 8, 0.01, 4), M.white, false)); b.position.set(x, y, z); b.userData.v = 1.4 + rnd() * 1.4; G.add(b); G.userData.bl.push(b); } return G;
+}
+export function makeTower() {                          // 三層起司蛋糕塔，頂面高 TOWER_H
+  const G = new THREE.Group(); let y = 0;
+  for (const [r, h, hole] of [[3.1, 0.95, 13], [2.25, 0.85, 10], [1.45, 0.8, 7]]) {
+    G.add(at(mesh(new THREE.CylinderGeometry(r, r, h, 56), M.cheeseY), 0, y + h / 2, 0)); G.add(at(mesh(new THREE.TorusGeometry(r, 0.09, 8, 56).rotateX(Math.PI / 2), M.white), 0, y + h, 0)); G.add(at(mesh(new THREE.CylinderGeometry(r + 0.02, r + 0.02, 0.2, 56, 1, true), M.redp), 0, y + 0.16, 0));
+    const hs = []; for (let i = 0; i < hole; i++) { const a = (i + rnd() * 0.6) / hole * 6.283; hs.push(new THREE.SphereGeometry(0.1 + rnd() * 0.13, 12, 8).scale(1, 1, 0.3).translate(0, 0, r).rotateY(a).translate(0, y + 0.42 + rnd() * (h - 0.62), 0)); } G.add(mesh(mergeGeometries(hs), M.hole, false));
+    const bs = []; for (let i = 0; i < hole + 3; i++) { const a = i / (hole + 3) * 6.283; bs.push(new THREE.SphereGeometry(0.085, 10, 8).translate(Math.sin(a) * r, y + h + 0.11, Math.cos(a) * r)); } G.add(mesh(mergeGeometries(bs), M.flame, false)); y += h;
+  } return G;
+}
+export const TOWER_H = 2.6;
+export function makeCarpet(w, l) { const G = new THREE.Group(); G.add(at(mesh(new THREE.BoxGeometry(w, 0.03, l), M.redp, false), 0, 0.015, 0)); for (const s of [-1, 1]) G.add(at(mesh(new THREE.BoxGeometry(0.14, 0.04, l), M.cheeseY, false), s * (w / 2 - 0.14), 0.02, 0)); return G; }
+export function makeArch(w, h) {                       // 終點大拱門：紅白柱、旗子、起司招牌
+  const G = makeGate(w, h); for (const s of [-1, 1]) { G.add(at(mesh(new THREE.SphereGeometry(0.3, 16, 12), M.cheeseY), s * w / 2, h + 0.4, 0)); G.add(at(mesh(new RoundedBoxGeometry(0.7, 0.4, 0.7, 2, 0.06), M.bluep), s * w / 2, 0.2, 0)); }
+  const sg = makeSign(2.6); sg.position.set(0, h + 0.75, 0); G.add(sg); G.add(makeBunting(-w / 2, h - 0.1, 0.1, w / 2, h - 0.1, 0.1, 0.55)); return G;
+}
+
 /* ---------- 起司輪：半徑 0.8、寬 0.72，軸是 X ---------- */
 export const WR = 0.8, WW = 0.72;
 function bandTexture() {

@@ -1,13 +1,13 @@
 // 滾滾起司鼠：關卡、物理、鏡頭、聲音。測試勾子在最下面（__start／__step／__state）
 import * as THREE from 'three';
-import { T, M, COL, texReady, reseed, rnd, makeSky, makePlatform, makeFence, makeLamp, makeBlock, makeSign, makeGate, makeHurdle, makeWedge, makeWheel, wedgeGeo, at, WR, WW } from './world.js?v=1';
-import { makeMouse } from './mouse.js?v=1';
+import { T, M, COL, texReady, reseed, rnd, makeSky, makePlatform, makeFence, makeLamp, makeBlock, makeSign, makeGate, makeHurdle, makeWedge, makeWheel, wedgeGeo, makeArrow, makePad, makeBunting, makeBalloons, makeTower, TOWER_H, makeCarpet, makeArch, at, WR, WW } from './world.js?v=3';
+import { makeMouse } from './mouse.js?v=3';
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 const KI = window.KidInput, IN = KI.state;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, ease = (dt, r) => 1 - Math.exp(-dt * r), R = Math.random;
 
 /* ===================== 畫面 ===================== */
-const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true, preserveDrawingBuffer: Q.has('demo') });
+const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true, alpha: Q.has('icon'), preserveDrawingBuffer: Q.has('demo') });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 900);
@@ -27,7 +27,7 @@ addEventListener('resize', resize); resize();
 
 /* ===================== 主角 ===================== */
 const mouse = makeMouse(), wheel = makeWheel();
-const hero = new THREE.Group(), yawG = new THREE.Group(), leanG = new THREE.Group(); hero.add(yawG); yawG.add(leanG); leanG.add(wheel); yawG.add(mouse.root); scene.add(hero); mouse.root.scale.setScalar(1.05);
+const hero = new THREE.Group(), yawG = new THREE.Group(), leanG = new THREE.Group(); const flipG = new THREE.Group(); flipG.position.y = 1.5; yawG.position.y = -1.5; hero.add(flipG); flipG.add(yawG); yawG.add(leanG); leanG.add(wheel); yawG.add(mouse.root); scene.add(hero); mouse.root.scale.setScalar(1.05);
 // 蓄力表：起司圓餅，蹲越久越大塊
 const gc = document.createElement('canvas'); gc.width = gc.height = 128; const gx = gc.getContext('2d'), gt = new THREE.CanvasTexture(gc); gt.colorSpace = THREE.SRGBColorSpace;
 const gauge = new THREE.Sprite(new THREE.SpriteMaterial({ map: gt, depthTest: false, toneMapped: false, fog: false })); gauge.scale.setScalar(0.62); gauge.visible = false; scene.add(gauge);
@@ -36,10 +36,13 @@ function drawGauge(k) {
   const a = -Math.PI / 2; gx.save(); gx.beginPath(); gx.moveTo(64, 64); gx.arc(64, 64, 53, a, a + k * 6.283); gx.closePath(); gx.fillStyle = '#f8cf4a'; gx.fill(); gx.lineWidth = 6; gx.strokeStyle = '#d8940f'; gx.lineJoin = 'round'; gx.stroke(); gx.clip();
   gx.fillStyle = '#dd9f1c'; for (const [x, y, r] of [[86, 44, 8], [74, 84, 9], [98, 72, 6], [42, 80, 8], [38, 48, 7], [58, 28, 5]]) { gx.beginPath(); gx.arc(x, y, r, 0, 7); gx.fill(); } gx.restore(); gt.needsUpdate = true;
 }
+// 路線分成好幾段，每段有自己的方向；遊戲邏輯只看「這一段的 x／前進距離 d」，畫面再轉成世界座標
+const tmpV = new THREE.Vector3();
+function toWorld(x, y, d, o) { const S = LV.secs[G.sec] || { x: 0, z: 0, h: 0 }, c = Math.cos(S.h), n = Math.sin(S.h); return o.set(S.x + x * c - d * n, y, S.z - x * n - d * c); }
 // 碎屑
-const BITS = 48, bitM = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1), new THREE.MeshStandardMaterial({ roughness: 0.9 }), BITS), bits = Array.from({ length: BITS }, () => ({ t: 9, life: 1, p: new THREE.Vector3(), v: new THREE.Vector3(), s: 0 })), mtx = new THREE.Matrix4(), col = new THREE.Color();
+const BITS = 130, bitM = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1), new THREE.MeshStandardMaterial({ roughness: 0.9 }), BITS), bits = Array.from({ length: BITS }, () => ({ t: 9, life: 1, p: new THREE.Vector3(), v: new THREE.Vector3(), s: 0 })), mtx = new THREE.Matrix4(), col = new THREE.Color();
 bitM.frustumCulled = false; scene.add(bitM); let bitI = 0;
-function burst(x, y, z, n, c, sp = 1.6, s = 0.035, life = 0.7) { for (let i = 0; i < n; i++) { const b = bits[bitI]; b.t = 0; b.life = life * (0.7 + R() * 0.6); b.p.set(x + (R() - 0.5) * 0.5, y, z + (R() - 0.5) * 0.5); const a = R() * 6.28; b.v.set(Math.cos(a) * sp * R(), sp * (0.5 + R()), Math.sin(a) * sp * R()); b.s = s * (0.6 + R() * 0.8); bitM.setColorAt(bitI, col.set(Array.isArray(c) ? c[R() * c.length | 0] : c)); bitI = (bitI + 1) % BITS; } bitM.instanceColor.needsUpdate = true; }
+function burst(x, y, z, n, c, sp = 1.6, s = 0.035, life = 0.7) { toWorld(x, y, -z, tmpV); x = tmpV.x; z = tmpV.z; for (let i = 0; i < n; i++) { const b = bits[bitI]; b.t = 0; b.life = life * (0.7 + R() * 0.6); b.p.set(x + (R() - 0.5) * 0.5, y, z + (R() - 0.5) * 0.5); const a = R() * 6.28; b.v.set(Math.cos(a) * sp * R(), sp * (0.5 + R()), Math.sin(a) * sp * R()); b.s = s * (0.6 + R() * 0.8); bitM.setColorAt(bitI, col.set(Array.isArray(c) ? c[R() * c.length | 0] : c)); bitI = (bitI + 1) % BITS; } bitM.instanceColor.needsUpdate = true; }
 
 /* ===================== 聲音（running 才排音、切背景靜音、發聲上限） ===================== */
 let AC = null, MASTER = null, roll = null; const VO = {}, recent = []; let voSrc = null, voUntil = 0, voPrio = 0;
@@ -58,7 +61,7 @@ function tone(f0, f1, dur, type = 'sine', vol = 0.2, delay = 0) {
   if (!AC || AC.state !== 'running') return; const n = AC.currentTime; while (recent.length && n - recent[0] > 1) recent.shift(); if (recent.length > 12) return; recent.push(n);
   const t = n + delay, o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g); g.connect(MASTER); o.start(t); o.stop(t + dur + 0.02);
 }
-const SFX = { jump: () => tone(260, 720, 0.22, 'triangle', 0.25), land: () => { tone(130, 55, 0.16, 'triangle', 0.4); tone(420, 160, 0.05, 'square', 0.05); }, eat: () => { tone(660, 990, 0.08, 'triangle', 0.2); tone(990, 1320, 0.1, 'triangle', 0.15, 0.07); },
+const SFX = { pad: () => { tone(180, 900, 0.35, 'sine', 0.3); tone(360, 1500, 0.3, 'triangle', 0.12, 0.05); }, jump: () => tone(260, 720, 0.22, 'triangle', 0.25), land: () => { tone(130, 55, 0.16, 'triangle', 0.4); tone(420, 160, 0.05, 'square', 0.05); }, eat: () => { tone(660, 990, 0.08, 'triangle', 0.2); tone(990, 1320, 0.1, 'triangle', 0.15, 0.07); },
   tip: () => { for (let i = 0; i < 4; i++) tone(300 + i * 70, 240, 0.1, 'sine', 0.16, i * 0.09); tone(110, 45, 0.25, 'triangle', 0.45, 0.42); }, up: () => tone(220, 560, 0.3, 'sine', 0.2), fall: () => tone(900, 130, 1.1, 'sine', 0.18), bonk: () => { tone(190, 80, 0.14, 'square', 0.14); tone(700, 500, 0.06, 'triangle', 0.15); }, win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.25, 'triangle', 0.22, i * 0.12)), alarm: () => { tone(880, 880, 0.2, 'square', 0.12); tone(660, 660, 0.2, 'square', 0.12, 0.25); } };
 function stopVo() { if (voSrc) { try { voSrc.stop(); } catch (e) {} voSrc = null; } }
 function say(id, prio = 1) {
@@ -71,66 +74,103 @@ let capT = 0; function caption(s, sec = 1.6) { $('cap').textContent = s; $('cap'
 
 /* ===================== 關卡 ===================== */
 // 每塊平台：x 中心、d0~d1 前後範圍、w 寬、y 高度；span＝身體左右走動對應的寬度；cx＝身體站中間時的位置
-const LV = { plats: [], obs: [], cheese: [], root: null, len: 0, goal: null, n: 0 };
+const LV = { plats: [], obs: [], cheese: [], pads: [], secs: [], root: null, goal: null, party: null, n: 0 };
+const friends = [0x1f6db0, 0xe8a90c, 0x5a9a58, 0xe07a2c].map(c => { const m = makeMouse(c); m.root.scale.setScalar(0.95); return m; });
 function buildLevel(n) {
   if (LV.root) { scene.remove(LV.root); LV.root.traverse(o => { if (o.geometry && o.isMesh && o.userData.own) o.geometry.dispose(); }); }
-  const root = LV.root = new THREE.Group(); scene.add(root); LV.plats = []; LV.obs = []; LV.cheese = []; LV.n = n; reseed(11 + n * 97);
-  let d = -4;
-  const put = (o, x, y, dd) => { root.add(at(o, x, y, -dd)); return o; };
+  const root = LV.root = new THREE.Group(); scene.add(root); Object.assign(LV, { plats: [], obs: [], cheese: [], pads: [], secs: [], n }); reseed(11 + n * 97); G.sec = 0;
+  let d = -4, sec = null, si = -1;
+  const section = (x, z, h) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = h; root.add(g); sec = { g, x, z, h }; LV.secs.push(sec); si++; };
+  section(0, 0, 0);
+  const put = (o, x, y, dd) => { sec.g.add(at(o, x, y, -dd)); return o; };
   const plat = (gap, w, l, o = {}) => {
-    d += gap; const p = Object.assign({ x: 0, y: 0, w, l, bar: 'yellow', span: 8, cx: null, pitch: 0 }, o, { d0: d, d1: d + l }); d += l; if (p.cx == null) p.cx = 0;
+    d += gap; const p = Object.assign({ x: 0, y: 0, w, l, bar: 'yellow', span: Math.min(8, w), cx: 0, pitch: 0, sec: si }, o, { d0: d, d1: d + l }); d += l;
     p.o = makePlatform({ w, l, bar: p.bar, narrow: p.narrow }); p.o.traverse(m => m.userData.own = true); p.x0 = p.x; put(p.o, p.x, p.y, (p.d0 + p.d1) / 2); LV.plats.push(p); return p;
   };
-  const wedge = (x, y, dd) => { const o = makeWedge(1.15); put(o, x, y + 0.95, dd); LV.cheese.push({ o, x, y: y + 0.95, d: dd, t: rnd() * 6 }); };
-  const arc = (x0, x1, y0, y1, a, b) => { for (let i = 0; i < 3; i++) { const k = i / 2; wedge(lerp(x0, x1, k), lerp(y0, y1, k) + 0.5 + Math.sin(k * Math.PI) * 0.5, lerp(a, b, k)); } };
-  const block = (x, y, dd, solid = true, rot = 0) => { const o = makeBlock(); o.rotation.y = rot; put(o, x, y + 0.575, dd); if (solid) LV.obs.push({ kind: 'block', o, x, y, d: dd, hw: 0.6, hd: 0.6, h: 1.15 }); return o; };
-  const hurdle = (p, dd, w) => { put(makeHurdle(w), p.x, p.y, dd); LV.obs.push({ kind: 'hurdle', o: root.children[root.children.length - 1], x: p.x, y: p.y, d: dd, hw: w / 2, hd: 0.12, h: 0.72 }); };
+  const wedge = (x, y, dd) => { const o = makeWedge(1.15); put(o, x, y + 0.95, dd); LV.cheese.push({ o, x, y: y + 0.95, d: dd, t: rnd() * 6, sec: si }); };
+  const arc = (x0, x1, y0, y1, a, b, up = 0.5) => { for (let i = 0; i < 3; i++) { const k = i / 2; wedge(lerp(x0, x1, k), lerp(y0, y1, k) + 0.5 + Math.sin(k * Math.PI) * up, lerp(a, b, k)); } };
+  const block = (x, y, dd, solid = true, rot = 0) => { const o = makeBlock(); o.rotation.y = rot; put(o, x, y + 0.575, dd); if (solid) LV.obs.push({ kind: 'block', o, x, y, d: dd, hw: 0.6, hd: 0.6, h: 1.15, sec: si }); return o; };
+  const hurdle = (p, dd, w) => { const o = put(makeHurdle(w), p.x, p.y, dd); LV.obs.push({ kind: 'hurdle', o, x: p.x, y: p.y, d: dd, hw: w / 2, hd: 0.12, h: 0.72, sec: si }); };
   const lampAt = (x, y, dd) => put(makeLamp(), x, y, dd);
-  const fence = (x0, d0, x1, d1, y, solid = true) => { const f = makeFence(x0, -d0, x1, -d1); root.add(f); f.position.y = y; if (solid && d0 === d1) LV.obs.push({ kind: 'fence', x: (x0 + x1) / 2, y, d: d0, hw: Math.abs(x1 - x0) / 2, hd: 0.1, h: 1 }); };
-  const goal = p => { const g = new THREE.Group(), w = new THREE.Mesh(wedgeGeo(2.6, 1.3), M.cheeseY); w.castShadow = w.receiveShadow = true; w.rotation.set(-Math.PI / 2, 0, Math.PI / 2 + 0.5); w.position.y = 0.72; g.add(w);
-    for (const [x, z, r] of [[-0.7, 0.5, 0.2], [0.5, 0.9, 0.26], [0, -0.4, 0.17], [-0.2, 1.3, 0.14]]) { const h = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 10).scale(1, 0.35, 1), M.hole); h.position.set(x, 1.45, z); g.add(h); }
-    const dd = p.d1 - 3; put(g, p.x, p.y, dd); const gate = makeGate(p.w - 3, 3.4); put(gate, p.x, p.y, p.d1 - 6.5); LV.goal = { d: dd - 2.7, x: p.x, y: p.y }; lampAt(p.x - p.w / 2 + 0.5, p.y, p.d1 - 0.5); lampAt(p.x + p.w / 2 - 0.5, p.y, p.d1 - 0.5); };
+  const fence = (x0, d0, x1, d1, y) => { const f = makeFence(x0, -d0, x1, -d1); sec.g.add(f); f.position.y = y; };
   const signUnder = (x, y, dd) => put(makeSign(2), x, y - 1.35, dd);
-  // 側面高台：影片右側那種掛告示板、排積木的木台
   const deck = (x, y, dd, w, l, bar) => { const o = makePlatform({ w, l, bar }); o.traverse(m => m.userData.own = true); put(o, x, y, dd); return o; };
+  // 彈跳床：滾上去就空翻彈到高處
+  const pad = p => { const w = p.w - 0.5, o = put(makePad(w), p.x, p.y, p.d1 - 1.35); LV.pads.push({ o, x: p.x, y: p.y, d: p.d1 - 1.35, hw: w / 2, sec: si, t: 9 }); };
+  // 轉角廣場：走到中央整段路轉 90 度（turn 1 右、-1 左）
+  const corner = (gap, w, turn, o = {}) => {
+    const p = plat(gap, w, w, Object.assign({ corner: turn }, o)), dc = (p.d0 + p.d1) / 2, e = w / 2 - 0.25;
+    fence(-e, p.d1 - 0.25, e, p.d1 - 0.25, p.y); fence(-turn * e, p.d0 + 0.3, -turn * e, p.d1 - 0.25, p.y); lampAt(-e, p.y, p.d1 - 0.3); lampAt(e, p.y, p.d1 - 0.3); put(makeArrow(turn), 0, p.y, p.d1 - 0.9);
+    wedge(0, p.y, dc - 2.6); wedge(turn * 0.8, p.y, dc + 0.4); wedge(turn * 3, p.y, dc + 1.2);
+    const S = sec, c = Math.cos(S.h), s = Math.sin(S.h); section(S.x + p.x * c - dc * s, S.z - p.x * s - dc * c, S.h - turn * Math.PI / 2);
+    LV.plats.push({ x: 0, y: p.y, w, l: w, span: 8, cx: 0, pitch: 0, sec: si, d0: -w / 2, d1: w / 2, bar: p.bar, twin: true, o: p.o, x0: 0 }); d = w / 2; return p;
+  };
+  // 終點：起司派對廣場
+  const finale = (gap, o = {}) => {
+    const p = plat(gap, 17, 25, Object.assign({ span: 9 }, o)), td = p.d1 - 7.5, y = p.y, e = p.w / 2 - 0.3, P = LV.party = { sec: si, td, y, bl: [], pals: [], cannons: [] };
+    put(makeArch(7.4, 4), 0, y, p.d0 + 4.5); put(makeCarpet(3.2, td - 3 - p.d0 - 0.6), 0, y, (p.d0 + 0.6 + td - 3) / 2); put(makeTower(), 0, y, td);
+    fence(-e, p.d1 - 0.25, e, p.d1 - 0.25, y); for (const s of [-1, 1]) {
+      fence(s * e, p.d0 + 0.4, s * e, p.d1 - 0.25, y); const L = [p.d0 + 0.6, p.d0 + 9, td, p.d1 - 0.4]; for (const q of L) lampAt(s * (e - 0.05), y, q);
+      for (let i = 0; i < 3; i++) { const f = makeBunting(s * e, y + 2.6, -L[i], s * e, y + 2.6, -L[i + 1], 0.6); sec.g.add(f); }
+      sec.g.add(makeBunting(s * e, y + 2.7, -td, s * 1.6, y + 4.4, -(td + 2.2), 0.5));
+      for (const q of [p.d0 + 2.4, td - 5, td + 4.5]) { const b = put(makeBalloons(5), s * (e - 1.3), y, q); P.bl.push(b); }
+      put(makeWedge(4.2), s * 5.9, y + 1.15, td + 3.4).rotation.y = s * 0.7; block(s * 6.6, y, td - 2.6, false, s * 0.3); block(s * 5.2, y, td - 1.2, false, -s * 0.2);
+      const cn = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.28, 1.1, 16), M.bluep); cn.castShadow = true; cn.rotation.z = -s * 0.35; put(cn, s * 4, y + 0.55, td - 4.4); P.cannons.push([s * 4, td - 4.4]); for (let i = 0; i < 3; i++) wedge(s * 0.0 + s * 2.6, y, p.d0 + 7 + i * 2);
+    }
+    friends.forEach((m, i) => { const s = i % 2 ? 1 : -1, x = i < 2 ? s * 5.2 : s * 6.6, q = i < 2 ? td - 1.2 : td - 2.6; sec.g.add(m.root); m.root.position.set(x, y + 1.15, -q); m.root.rotation.y = Math.PI - s * 0.45; P.pals.push({ m, y: y + 1.15, t: i * 1.7 }); });
+    LV.goal = { d: td - 5.4, x: 0, y, sec: si, td };
+  };
 
-  if (n === 0) {                                             // 影片第一段：黃→藍→紅→大廣場→右轉
+  let p, y;
+  if (n === 0) {                                             // 黃→藍→紅一路往上，大廣場右轉，彈跳床上二樓，再左轉
     sun.userData = { dir: [-0.80, 0.62, -0.52] };
     plat(0, 10, 14, { bar: 'yellow' });
-    let p = plat(3, 9.4, 8.5, { bar: 'yellow' }); arc(0, 0, 0, 0, p.d0 - 2.6, p.d0 - 0.2);
-    p = plat(3, 8.6, 8.5, { bar: 'blue' }); wedge(-2, 0, p.d0 + 3); wedge(2, 0, p.d0 + 5.5);
-    p = plat(3, 8.6, 8.5, { bar: 'red' }); arc(0, 0, 0, 0, p.d0 - 2.6, p.d0 - 0.2); wedge(2, 0, p.d0 + 5);
-    p = plat(3, 19, 21, { bar: 'blue', cx: 1.5, span: 9 }); const a = p.d0, b = p.d1;
-    fence(-9.3, b - 0.2, 1.7, b - 0.2, 0); fence(-9.3, a + 0.3, -9.3, b - 0.2, 0, false); lampAt(-9.2, 0, b - 0.3); lampAt(2.1, 0, b - 0.3); lampAt(9.1, 0, b - 0.3);
-    for (let i = 0; i < 4; i++) wedge(-1 + i * 1.8, 0, a + 5 + i * 3.6);
-    p = plat(2.6, 8.4, 12, { bar: 'blue', x: 6, cx: 6, y: 0.35, span: 7 }); arc(6, 6, 0, 0.35, p.d0 - 2.3, p.d0 - 0.1); block(3.4, 0.35, p.d0 + 6.5); block(8.7, 0.35, p.d0 + 8.6); wedge(6, 0.35, p.d0 + 7);
-    const w = deck(17, 1.3, p.d0 - 2, 12, 9, 'blue'); signUnder(12.3, 1.3, p.d0 - 6.6); for (let i = 0; i < 4; i++) block(12.4 + i * 1.35, 1.3, p.d0 - 5.6, false); deck(25, 3.1, p.d0 + 9, 14, 8, 'red'); for (let i = 0; i < 4; i++) block(19.5 + i * 1.3, 3.1, p.d0 + 5.8, false); signUnder(19.6, 3.1, p.d0 + 4.9);
-    p = plat(3, 12, 17, { bar: 'red', x: 6, cx: 6, y: 0.35 }); arc(6, 6, 0.35, 0.35, p.d0 - 2.6, p.d0 - 0.2); goal(p);
-  } else if (n === 1) {                                      // 影片第二段：窄橋→燈柱平台→左右交錯
+    p = plat(3, 9.4, 8.5, { bar: 'yellow' }); arc(0, 0, 0, 0, p.d0 - 2.6, p.d0 - 0.2);
+    p = plat(2.7, 8.6, 8.5, { bar: 'blue', y: 0.5 }); arc(0, 0, 0, 0.5, p.d0 - 2.4, p.d0 - 0.2, 0.7); wedge(-2, 0.5, p.d0 + 4);
+    p = plat(2.7, 8.6, 8.5, { bar: 'red', y: 1 }); arc(0, 0, 0.5, 1, p.d0 - 2.4, p.d0 - 0.2, 0.7); wedge(2, 1, p.d0 + 4);
+    deck(-15, 1.6, d - 4, 10, 9, 'red'); for (let i = 0; i < 4; i++) block(-10.8 - i * 1.35, 1.6, d - 8, false); signUnder(-10.4, 1.6, d - 8.6);
+    corner(2.8, 15, 1, { bar: 'blue', y: 1 });
+    p = plat(2.4, 8.4, 8, { bar: 'blue', y: 1.7 }); arc(0, 0, 1, 1.7, p.d0 - 2.2, p.d0 - 0.1, 0.8);
+    p = plat(2.4, 6, 8, { bar: 'yellow', y: 2.4 }); arc(0, 0, 1.7, 2.4, p.d0 - 2.2, p.d0 - 0.1, 0.8); pad(p); y = 5; arc(0, 0, 3.8, 5, p.d1 - 0.4, p.d1 + 2.8, 1.4);
+    p = plat(2.8, 9, 11, { bar: 'red', y }); block(-2.6, y, p.d0 + 6); block(2.7, y, p.d0 + 8); wedge(0, y, p.d0 + 7);
+    deck(15, 3.4, p.d0 - 6, 11, 9, 'blue'); for (let i = 0; i < 4; i++) block(10.8 + i * 1.35, 3.4, p.d0 - 10, false); signUnder(10.6, 3.4, p.d0 - 10.6);
+    corner(2.6, 12, -1, { bar: 'yellow', y });
+    p = plat(2.6, 8, 8, { bar: 'blue', y: y + 0.5 }); arc(0, 0, y, y + 0.5, p.d0 - 2.3, p.d0 - 0.1, 0.7);
+    finale(2.7, { bar: 'red', y: y + 0.5 });
+  } else if (n === 1) {                                      // 窄橋→左轉→左右交錯往上爬→右轉→彈跳床→高空窄橋→左轉
     sun.userData = { dir: [0.92, 0.60, 0.34] };
     plat(0, 13, 14, { bar: 'yellow', pitch: 0.6 });
-    let p = plat(0, 2.5, 10, { narrow: true, span: 2.6, pitch: 1, say: 'narrow' }); for (let i = 0; i < 3; i++) wedge(0, 0, p.d0 + 2.5 + i * 2.6);
+    p = plat(0, 2.5, 10, { narrow: true, span: 2.6, pitch: 1, say: 'narrow' }); for (let i = 0; i < 3; i++) wedge(0, 0, p.d0 + 2.5 + i * 2.6);
     p = plat(2.3, 2.5, 9, { narrow: true, span: 2.6, pitch: 1 }); wedge(0, 0.5, p.d0 - 1.1); wedge(0, 0, p.d0 + 5);
-    p = plat(0, 10, 9, { bar: 'yellow', pitch: 0.7 }); lampAt(-4.6, 0, p.d0 + 0.5); lampAt(4.6, 0, p.d0 + 0.5); wedge(2, 0, p.d0 + 6);
-    const yd = p.d0 + 8;
-    p = plat(2.7, 7, 8, { bar: 'yellow', x: 3, pitch: 0.55 }); arc(2, 2.2, 0, 0, p.d0 - 2.3, p.d0 - 0.1); wedge(1.5, 0, p.d0 + 5.5);
-    p = plat(2.7, 7, 8, { bar: 'yellow', x: -3, pitch: 0.5 }); arc(-0.2, -1, 0, 0, p.d0 - 2.3, p.d0 - 0.1); wedge(-1.5, 0, p.d0 + 5.5);
-    p = plat(2.7, 7, 8, { bar: 'yellow', x: 3, pitch: 0.45 }); arc(0.2, 1, 0, 0, p.d0 - 2.3, p.d0 - 0.1);
-    p = plat(2.6, 7, 6, { bar: 'yellow', x: 0, y: 0.4, pitch: 0.4 }); p = plat(2.4, 7, 6, { bar: 'yellow', x: 0, y: 0.8, pitch: 0.4 }); wedge(0, 0.8, p.d0 + 3);
-    p = plat(2.8, 12, 17, { bar: 'yellow', x: 0, y: 0.8 }); goal(p);
-    const s = deck(17, -1.2, yd + 6, 13, 26, 'yellow'); s.rotation.y = 0.06; for (let i = 0; i < 3; i++) { put(makeGate(2.6, 2.4), 15, -1.2, yd + 2 + i * 5); } block(12.6, -1.2, yd - 3, false); block(14, -1.2, yd - 3, false); block(13.3, -0.05, yd - 3, false); const fx = makeFence(11, -(yd - 6), 11, -(yd + 18)); fx.position.y = -1.2; root.add(fx);
-  } else {                                                    // 綜合關：積木、矮欄、會漂的平台、高低差
+    const yd = d - 8, dk = deck(16, -1.2, yd, 11, 20, 'yellow'); dk.rotation.y = 0.06; for (let i = 0; i < 3; i++) put(makeGate(2.6, 2.4), 14.5, -1.2, yd - 5 + i * 5); block(12.2, -1.2, yd - 8, false); block(13.6, -1.2, yd - 8, false); block(12.9, -0.05, yd - 8, false);
+    corner(0, 12, -1, { bar: 'yellow', pitch: 0.4 });
+    p = plat(2.5, 7, 8, { bar: 'yellow', x: 2.6, y: 0.5, pitch: 0.4 }); arc(1.6, 2, 0, 0.5, p.d0 - 2.2, p.d0 - 0.1, 0.7);
+    p = plat(2.5, 7, 8, { bar: 'blue', x: -2.6, y: 1, pitch: 0.4 }); arc(0, -0.8, 0.5, 1, p.d0 - 2.2, p.d0 - 0.1, 0.7);
+    p = plat(2.5, 7, 8, { bar: 'red', x: 2.6, y: 1.5, pitch: 0.4 }); arc(0, 0.8, 1, 1.5, p.d0 - 2.2, p.d0 - 0.1, 0.7);
+    corner(2.5, 12, 1, { bar: 'yellow', y: 2 });
+    p = plat(2.3, 6, 8, { bar: 'blue', y: 2.7 }); pad(p); y = 5.3; arc(0, 0, 4.1, y, p.d1 - 0.4, p.d1 + 2.8, 1.4);
+    p = plat(2.8, 9, 7, { bar: 'yellow', y }); lampAt(-4.1, y, p.d0 + 0.5); lampAt(4.1, y, p.d0 + 0.5);
+    p = plat(0, 2.5, 10, { narrow: true, span: 2.6, pitch: 1, y, say: 'narrow' }); for (let i = 0; i < 3; i++) wedge(0, y, p.d0 + 2.5 + i * 2.6);
+    corner(0, 12, -1, { bar: 'yellow', y });
+    p = plat(2.4, 8, 7, { bar: 'red', y: y + 0.6 }); arc(0, 0, y, y + 0.6, p.d0 - 2.2, p.d0 - 0.1, 0.7);
+    finale(2.6, { bar: 'yellow', y: y + 0.6 });
+  } else {                                                    // 積木＋矮欄→右轉→漂浮平台＋兩段彈跳→再右轉→高空交錯→左轉
     sun.userData = { dir: [-0.85, 0.62, 0.20] };
     plat(0, 10, 13, { bar: 'red' });
-    let p = plat(2.8, 10, 15, { bar: 'blue', say: 'blocks' }); block(-1.6, 0, p.d0 + 5, true, 0.2); block(2.4, 0, p.d0 + 8.5, true, -0.15); block(-2.6, 0, p.d0 + 12); wedge(1.4, 0, p.d0 + 5); wedge(-0.8, 0, p.d0 + 8.5); wedge(1, 0, p.d0 + 12);
-    p = plat(2.8, 8, 15, { bar: 'red' }); hurdle(p, p.d0 + 7, 6.6); arc(0, 0, 0, 0, p.d0 + 5.8, p.d0 + 8.2);
-    p = plat(2.6, 6, 8, { bar: 'yellow', move: 1.9 }); wedge(0, 0, p.d0 + 4);
-    p = plat(2.6, 9, 8, { bar: 'blue' }); lampAt(-4.1, 0, p.d0 + 0.5); lampAt(4.1, 0, p.d0 + 0.5);
-    p = plat(0, 2.5, 9, { narrow: true, span: 2.6, pitch: 1, say: 'narrow' }); for (let i = 0; i < 3; i++) wedge(0, 0, p.d0 + 2 + i * 2.4);
-    p = plat(2.4, 7, 7, { bar: 'yellow', x: -2.6, y: 0.4, pitch: 0.4 }); p = plat(2.6, 7, 7, { bar: 'red', x: 2.6, y: 0.8, pitch: 0.4 }); wedge(2, 0.8, p.d0 + 4);
-    p = plat(2.7, 7, 8, { bar: 'blue', x: -1, y: 0.4, pitch: 0.3 }); block(-3, 0.4, p.d0 + 5);
-    p = plat(2.8, 12, 18, { bar: 'red', y: 0.4 }); hurdle(p, p.d0 + 5.5, 8); goal(p);
-    deck(-17, 1, 34, 11, 12, 'blue'); for (let i = 0; i < 4; i++) block(-13 - i * 1.4, 1, 29.5, false); signUnder(-12.4, 1, 27.9); deck(18, 0.6, 62, 12, 14, 'red'); put(makeGate(3, 2.6), 15, 0.6, 58); put(makeGate(3, 2.6), 15, 0.6, 64);
+    p = plat(2.8, 10, 15, { bar: 'blue', say: 'blocks' }); block(-1.6, 0, p.d0 + 5, true, 0.2); block(2.4, 0, p.d0 + 8.5, true, -0.15); block(-2.6, 0, p.d0 + 12); wedge(1.4, 0, p.d0 + 5); wedge(-0.8, 0, p.d0 + 8.5); wedge(1, 0, p.d0 + 12);
+    p = plat(2.6, 8, 15, { bar: 'red', y: 0.5 }); hurdle(p, p.d0 + 8, 6.6); arc(0, 0, 0.5, 0.5, p.d0 + 6.8, p.d0 + 9.2);
+    deck(-16, 1, 30, 11, 12, 'blue'); for (let i = 0; i < 4; i++) block(-11.8 - i * 1.4, 1, 25.5, false); signUnder(-11.4, 1, 23.9);
+    corner(2.6, 12, 1, { bar: 'yellow', y: 0.5 });
+    p = plat(2.5, 6, 8, { bar: 'yellow', y: 0.5, move: 1.7 }); wedge(0, 0.5, p.d0 + 4);
+    p = plat(2.5, 6, 8, { bar: 'blue', y: 0.9 }); pad(p); y = 3.4; arc(0, 0, 2.3, y, p.d1 - 0.4, p.d1 + 2.8, 1.4);
+    p = plat(2.8, 6.5, 9, { bar: 'red', y }); pad(p); y = 5.9; arc(0, 0, 4.8, y, p.d1 - 0.4, p.d1 + 2.8, 1.4);
+    p = plat(2.8, 9, 8, { bar: 'yellow', y }); lampAt(-4.1, y, p.d0 + 0.5); lampAt(4.1, y, p.d0 + 0.5);
+    corner(2.6, 12, 1, { bar: 'blue', y });
+    p = plat(2.5, 7, 7, { bar: 'yellow', x: -2.6, y: y + 0.4, pitch: 0.4 }); wedge(-2, y + 0.4, p.d0 + 4); p = plat(2.5, 7, 7, { bar: 'red', x: 2.6, y: y + 0.8, pitch: 0.4 }); wedge(2, y + 0.8, p.d0 + 4);
+    p = plat(0, 2.5, 9, { narrow: true, span: 2.6, cx: 2.6, x: 2.6, pitch: 1, y: y + 0.8, say: 'narrow' }); for (let i = 0; i < 3; i++) wedge(2.6, y + 0.8, p.d0 + 2 + i * 2.4);
+    corner(0, 13, -1, { bar: 'red', y: y + 0.8 });
+    p = plat(2.5, 8, 10, { bar: 'blue', y: y + 0.8 }); hurdle(p, p.d0 + 5.5, 6.6);
+    finale(2.6, { bar: 'red', y: y + 0.8 });
   }
   sunDir.set(...sun.userData.dir).normalize();
 }
@@ -139,11 +179,11 @@ function buildLevel(n) {
 const SAVE = 'g12-cheese-v1'; let save = { level: 0, cheese: 0, round: 0 };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE) || '{}')); } catch (e) {}
 const store = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch (e) {} };
-const G = { phase: 'title', mode: 'touch', t: 0, x: 0, y: 0, d: 0, v: 0, vy: 0, yaw: 0, lean: 0, leanV: 0, spin: 0, ground: true, crouch: 0, squash: 0, charge: -1, auto: 0, coyote: 0, air: 0, airT: 0, st: 'roll', stT: 0, side: 1, hard: 0, flail: 0, cp: null, plat: null, level: 0, step: 0, waitT: 0, pauseUntil: 0, close: 0, lost: 0, touchStick: 0, touchJump: false, inv: 0, got: 0, gaugeT: 0, turn: 0, said: {}, bodyTx: null, falls: 0 };
+const G = { sec: 0, flip: 0, phase: 'title', mode: 'touch', t: 0, x: 0, y: 0, d: 0, v: 0, vy: 0, yaw: 0, lean: 0, leanV: 0, spin: 0, ground: true, crouch: 0, squash: 0, charge: -1, auto: 0, coyote: 0, air: 0, airT: 0, st: 'roll', stT: 0, side: 1, hard: 0, flail: 0, cp: null, plat: null, level: 0, step: 0, waitT: 0, pauseUntil: 0, close: 0, lost: 0, touchStick: 0, touchJump: false, inv: 0, got: 0, gaugeT: 0, turn: 0, said: {}, bodyTx: null, falls: 0 };
 const NARROW_IN = 0.24;
-function groundAt(x, d) { let best = null; for (const p of LV.plats) { const m = p.narrow ? NARROW_IN : 0.12; if (Math.abs(x - p.x) < p.w / 2 + m && d > p.d0 - 0.25 && d < p.d1 + 0.25 && (!best || p.y > best.y)) best = p; } return best; }
-function placeAt(p) { Object.assign(G, { x: p.x, y: p.y, d: Math.min(p.d0 + 2.2, (p.d0 + p.d1) / 2), v: 0, vy: 0, yaw: 0, lean: 0, leanV: 0, ground: true, crouch: 0, charge: -1, air: 0, airT: 0, st: 'roll', stT: 0, flail: 0, plat: p, hard: 0, inv: 1.2, waitT: 0, turn: 0, bodyTx: null }); if (p === LV.plats[0]) G.d = 0; camInit = true; }
-function startLevel(n) { G.level = n; buildLevel(n % 3); G.cp = LV.plats[0]; G.said = {}; G.falls = 0; placeAt(G.cp); G.phase = 'play'; G.stT = 0; caption('第 ' + (n + 1) + ' 關'); }
+function groundAt(x, d) { let best = null; for (const p of LV.plats) { if (p.sec !== G.sec) continue; const m = p.narrow ? NARROW_IN : 0.12; if (Math.abs(x - p.x) < p.w / 2 + m && d > p.d0 - 0.25 && d < p.d1 + 0.25 && (!best || p.y > best.y)) best = p; } return best; }
+function placeAt(p) { G.sec = p.sec; Object.assign(G, { flip: 0, x: p.x, y: p.y, d: Math.min(p.d0 + 2.2, (p.d0 + p.d1) / 2), v: 0, vy: 0, yaw: 0, lean: 0, leanV: 0, ground: true, crouch: 0, charge: -1, air: 0, airT: 0, st: 'roll', stT: 0, flail: 0, plat: p, hard: 0, inv: 1.2, waitT: 0, turn: 0, bodyTx: null }); if (p === LV.plats[0]) G.d = 0; camInit = true; }
+function startLevel(n, drop) { G.level = n; buildLevel(n % 3); G.cp = LV.plats[0]; G.said = {}; G.falls = 0; placeAt(G.cp); G.phase = 'play'; G.stT = 0; hopT = -1; if (drop) { G.y = 7; G.vy = -2; G.ground = false; G.air = G.crouch = 1; } caption('第 ' + (n + 1) + ' 關'); }
 const baseV = () => 4.3 + Math.min(1.4, (G.level % 3) * 0.35 + save.round * 0.3);
 const bodyMode = () => G.mode === 'body' && IN.bodyX != null && !IN.stick;
 
@@ -153,7 +193,9 @@ function jump(k) { G.vy = 6.1 + 1.7 * k; G.v = Math.max(G.v, 4.7 + k * 0.5); G.g
 function update(dt) {
   G.t += dt; const now = G.t; if (capT > 0 && (capT -= dt) <= 0) $('cap').style.opacity = 0;
   for (const p of LV.plats) if (p.move) { const nx = p.x0 + Math.sin(now * 0.75) * p.move; if (G.plat === p && G.ground && G.st !== 'fall') G.x += nx - p.x; p.x = nx; p.o.position.x = nx; }
-  for (const c of LV.cheese) if (!c.gone) { c.o.rotation.y = now * 1.6 + c.t; c.o.position.y = c.y + Math.sin(now * 2 + c.t) * 0.07; } else if (c.o.visible) { c.g += dt * 5; c.o.scale.setScalar(Math.max(0.01, 1.15 * (1 - c.g))); c.o.position.lerp(hero.position, 0.2); if (c.g >= 1) c.o.visible = false; }
+  for (const c of LV.cheese) if (!c.gone) { c.o.rotation.y = now * 1.6 + c.t; c.o.position.y = c.y + Math.sin(now * 2 + c.t) * 0.07; } else if (c.o.visible) { c.g += dt * 5; c.o.scale.setScalar(Math.max(0.01, 1.15 * (1 - c.g))); c.o.position.lerp(tmpV.set(G.x, G.y + 1.5, -G.d), 0.2); if (c.g >= 1) c.o.visible = false; }
+  for (const q of LV.pads) { q.t += dt; q.o.userData.top.position.y = Math.sin(Math.min(q.t, 1) * 26) * 0.16 * Math.exp(-q.t * 5); }
+  updateParty(dt);
   for (const o of LV.obs) if (o.fly) { o.fly += dt; const m = o.o; m.position.x += o.vx * dt; m.position.y += (o.vy -= 14 * dt) * dt; m.position.z -= o.vd * dt; m.rotation.x -= dt * 5; m.rotation.z += dt * 3 * o.vx; if (o.fly > 3) { m.visible = false; } }
   if (G.phase === 'title') { G.crouch = 0; KI.consume(); return; }
 
@@ -165,8 +207,8 @@ function update(dt) {
   /* --- 輸入 --- */
   const p = G.plat || LV.plats[0]; let steer = 0;
   if (bodyMode()) {                                          // 人站哪裡，起司輪就滾去哪裡
-    let nx = p, k = clamp((G.d - (p.d1 - 5)) / 5, 0, 1); const i = LV.plats.indexOf(p); if (LV.plats[i + 1]) nx = LV.plats[i + 1];
-    const cx = lerp(p.cx, nx.cx, p.w > 15 ? clamp((G.d - p.d0) / (p.l * 0.6), 0, 1) : k), span = p.narrow ? p.span : lerp(p.span, nx.narrow ? 4 : nx.span, k);
+    let nx = p, k = clamp((G.d - (p.d1 - 5)) / 5, 0, 1); const i = LV.plats.indexOf(p); if (LV.plats[i + 1] && LV.plats[i + 1].sec === p.sec) nx = LV.plats[i + 1];
+    const cx = lerp(p.cx, nx.cx, k), span = p.narrow ? p.span : lerp(p.span, nx.narrow ? 4 : nx.span, k);
     G.bodyTx = cx + (IN.bodyX - 0.5) * span; steer = clamp((G.bodyTx - G.x) * 0.85, -0.85, 0.85);
   } else steer = IN.stick || G.touchStick;
   const sq = G.mode === 'body' && IN.squat, btn = IN.held.A || IN.held.B || G.touchJump || sq, pressed = IN.pressed.A || IN.pressed.B; KI.consume();
@@ -198,14 +240,22 @@ function update(dt) {
   if (G.ground && (near || (G.mode === 'body' && !groundAt(G.x, G.d + 3.6)))) tv *= G.mode === 'body' ? 0.6 : 0.7; if (G.ground && !ahead && (sq || (assist && G.charge < 0))) { tv = 0; G.v = Math.min(G.v, 1.2); if (!groundAt(G.x, G.d + 0.35)) G.v = 0; }
   G.waitT = G.ground && tv === 0 && G.lost <= 1.5 && G.inv <= 0 && G.charge < 0 ? G.waitT + dt : 0; if (G.waitT > 1.2) { G.waitT = -4; say('jump', 1); caption(G.mode === 'body' && !IN.btnDevice ? '蹲下去…站起來跳！' : '跳！', 1.8); }
   if (G.ground) G.v += clamp(tv - G.v, -7 * dt, 3.4 * dt);
-  const yt = steer * (G.ground ? 0.72 : 0.5) * (G.v < 2 ? 1.2 : 1); G.yaw += (yt - G.yaw) * ease(dt, 4.5);
-  const lt = steer * 0.36 + Math.sin(now * 2.3) * 0.035 * (1 + (G.v < 0.8 ? 1.4 : 0)); G.leanV += ((lt - G.lean) * 55 - G.leanV * 8) * dt; G.lean += G.leanV * dt;
+  // 轉角：滾到廣場中央就換到下一段，身體方向慢慢轉正、鏡頭跟著整個轉過去
+  const cpz = G.plat; if (cpz && cpz.corner && cpz.sec === G.sec && G.d >= (cpz.d0 + cpz.d1) / 2) {
+    const t = cpz.corner, dc = (cpz.d0 + cpz.d1) / 2, ox = G.x - cpz.x, od = G.d - dc; G.sec++; G.x = -t * od; G.d = t * ox; G.yaw -= t * Math.PI / 2; setPlat(LV.plats[LV.plats.indexOf(cpz) + 1]); if (IN.bodyX == null) G.leanV += t * 2;
+  }
+  const turning = Math.abs(G.yaw) > 0.8; if (turning) G.v = Math.min(G.v, 3.6);
+  const yt = steer * (G.ground ? 0.72 : 0.5) * (G.v < 2 ? 1.2 : 1); G.yaw += (yt - G.yaw) * ease(dt, turning ? 2.6 : 4.5);
+  const lt = steer * 0.36 + (turning ? -Math.sign(G.yaw) * 0.3 : 0) + Math.sin(now * 2.3) * 0.035 * (1 + (G.v < 0.8 ? 1.4 : 0)); G.leanV += ((lt - G.lean) * 55 - G.leanV * 8) * dt; G.lean += G.leanV * dt;
   const px = G.x; G.x += Math.sin(G.yaw) * Math.max(G.v, 1.2 * Math.abs(steer)) * dt; let nd = G.d + Math.cos(G.yaw) * G.v * dt; G.spin += G.v * dt / WR; G.step += G.v * dt * 2.6;
   // 搖桿打到底太久＝失去平衡（影片裡那一摔）；身體操控不會這樣，只有撞到東西才翻
   G.hard = Math.abs(IN.stick || G.touchStick) > 0.92 && G.ground && G.v > 3 ? G.hard + dt : 0; if (G.hard > 1.5) { G.hard = 0; tip(Math.sign(steer)); return; }
 
+  for (const q of LV.pads) if (q.sec === G.sec && G.ground && Math.abs(G.x - q.x) < q.hw && Math.abs(nd - q.d) < 0.7) {
+    q.t = 0; jump(0.5); G.vy = 10.3; G.v = 5.2; G.flip = 0.001; SFX.pad(); say('nice2', 2); break;
+  }
   for (const o of LV.obs) {
-    if (o.fly || G.y - o.y > o.h * 0.8 || G.y < o.y - 0.5) continue;
+    if (o.sec !== G.sec || o.fly || G.y - o.y > o.h * 0.8 || G.y < o.y - 0.5) continue;
     if (Math.abs(G.x - o.x) < o.hw + 0.3 && Math.abs(nd - o.d) < o.hd + 0.62) {
       if (o.kind === 'fence') { if (nd < o.d) { nd = Math.min(nd, o.d - 0.72); G.v = Math.min(G.v, 2.2); } }
       else { SFX.bonk(); o.fly = 0.001; o.vx = (o.x - G.x) * 2 + (R() - 0.5); o.vy = 4.5; o.vd = 5; if (o.kind === 'hurdle') o.vx *= 0.2; burst(o.x, o.y + 0.6, -o.d, 6, [0xc0202a, 0xf0e8de], 2); G.v = -1.6; nd = G.d; G.inv = 0; if (!G.ground) { G.vy = 0; } tip(o.x > G.x ? -1 : 1, true); }
@@ -228,28 +278,41 @@ function update(dt) {
     if (g && Math.abs(g.y - G.y) < 0.12) { G.y = g.y; G.coyote = 0; setPlat(g); }
     else if (G.charge >= 0) jump(Math.max(0.3, G.charge)); else if ((G.coyote += dt) > 0.13) { G.ground = false; G.vy = -0.5; G.side = Math.sign(G.yaw) || 1; }
   } else {
-    G.airT += dt; const y0 = G.y; G.vy -= 14 * dt; G.y += G.vy * dt;
-    if (g && G.vy < 0 && G.y <= g.y && y0 > g.y - 0.55) { G.y = g.y; G.ground = true; G.squash = Math.min(1, -G.vy / 7); G.coyote = 0; SFX.land(); burst(G.x, G.y + 0.05, -G.d, 8, 0x6a4628, 1.7, 0.028); G.leanV += (R() - 0.5) * 2.4; if (G.vy < -4 && R() < 0.4 && G.airT > 0.6) say(pick(['nice1', 'nice2', 'nice3']), 1); G.vy = 0; G.landT = 0.38; setPlat(g); }
+    G.airT += dt; if (G.flip) G.flip = Math.min(1, G.flip + dt / 0.95); const y0 = G.y; G.vy -= 14 * dt; G.y += G.vy * dt;
+    if (g && G.vy < 0 && G.y <= g.y && y0 > g.y - 0.55) { G.y = g.y; G.ground = true; G.squash = Math.min(1, -G.vy / 7); G.coyote = 0; SFX.land(); burst(G.x, G.y + 0.05, -G.d, 8, 0x6a4628, 1.7, 0.028); G.leanV += (R() - 0.5) * 2.4; if (G.vy < -4 && R() < 0.4 && G.airT > 0.6) say(pick(['nice1', 'nice2', 'nice3']), 1); G.vy = 0; G.flip = 0; G.landT = 0.38; setPlat(g); }
     else if (G.y < -1.1 + (G.plat ? G.plat.y : 0)) { G.st = 'fall'; G.stT = 0; G.side = Math.sign(G.lean) || 1; SFX.fall(); say(pick(['fall1', 'fall2']), 3); return; }
   }
   if (G.landT > 0) G.landT -= dt;
   const low = !G.ground || G.charge >= 0 || G.auto > 0 || G.landT > 0; G.crouch += ((low ? 1 : 0) - G.crouch) * ease(dt, low ? 18 : 9); G.air += ((G.ground ? 0 : 1) - G.air) * ease(dt, G.ground ? 7 : 11); G.squash *= 1 - ease(dt, 9);
 
-  for (const c of LV.cheese) if (!c.gone && Math.abs(c.x - G.x) < 1.15 && Math.abs(c.d - G.d) < 0.95 && c.y - G.y < 3.3 && c.y - G.y > -0.6) { c.gone = true; c.g = 0; save.cheese++; G.got++; $('cnt').textContent = save.cheese; SFX.eat(); burst(c.x, c.y, -c.d, 5, 0xf5b61e, 1.5, 0.04); }
-  if (G.d > LV.goal.d && G.ground) { G.phase = 'win'; G.stT = 0; SFX.win(); say('win', 5); caption('起司派對！', 3); save.level = (G.level + 1) % 3; if (save.level === 0) save.round++; store(); }
+  for (const c of LV.cheese) if (c.sec === G.sec && !c.gone && Math.abs(c.x - G.x) < 1.15 && Math.abs(c.d - G.d) < 0.95 && c.y - G.y < 3.3 && c.y - G.y > -0.6) { c.gone = true; c.g = 0; save.cheese++; G.got++; $('cnt').textContent = save.cheese; SFX.eat(); burst(c.x, c.y, -c.d, 5, 0xf5b61e, 1.5, 0.04); }
+  if (G.sec === LV.goal.sec && G.d > LV.goal.d && G.ground) { hopT = 0; hop0 = { x: G.x, d: G.d }; G.phase = 'win'; G.stT = 0; SFX.jump(); save.level = (G.level + 1) % 3; if (save.level === 0) save.round++; store(); }
 }
 function setPlat(p) { if (G.plat !== p) { G.plat = p; if (p.say && !G.said[p.say]) { G.said[p.say] = 1; say(p.say, 2); } } if (!p.narrow && !p.move) G.cp = p; }
-function updateWin(dt) {                                     // 過關：轉過來面對鏡頭跳舞，看得到臉
-  G.stT += dt; KI.consume(); G.v *= 1 - ease(dt, 5); G.lean *= 1 - ease(dt, 4); G.yaw *= 1 - ease(dt, 4); G.crouch *= 1 - ease(dt, 8); G.air *= 1 - ease(dt, 8); G.flail = 0; G.d += G.v * dt * 0.4; G.spin += G.v * dt / WR;
-  G.turn += (Math.PI - G.turn) * ease(dt, 4); if (R() < dt * 9) burst(G.x + (R() - 0.5) * 5, G.y + 4.2, -G.d + (R() - 0.5) * 3, 1, [COL.yellow, COL.blue, COL.red, 0xffffff], 0.6, 0.06, 1.8);
-  $('fade').style.opacity = clamp((G.stT - 5) / 0.5, 0, 1); if (G.stT > 5.6) { startLevel(save.level + 0); G.fadeIn = 0.5; say('next', 3); }
+let hopT = -1, hop0 = null;
+const CONF = [0xe8b84a, 0x5b93c0, 0xc85a5a, 0x8dbb86, 0xf0e8de];
+function updateParty(dt) {                                   // 朋友們：遠遠看到你就揮手，到了一起跳
+  const P = LV.party; if (!P) return; const on = G.phase === 'win', near = G.sec === P.sec; P.vis = near;
+  for (const f of P.pals) { f.m.root.visible = near; if (!near) continue; const h = Math.max(0, Math.sin(G.t * (on ? 6.5 : 3) + f.t)) * (on ? 0.55 : 0.12); f.m.root.position.y = f.y + h; f.m.pose({ crouch: 0, air: on ? h : 0, step: 0, moving: 0, lean: Math.sin(G.t * 2 + f.t) * 0.12, flail: 0, t: G.t + f.t, dance: on || Math.sin(G.t * 0.9 + f.t) > 0 }); }
+  if (near) for (const g of P.bl) for (const b of g.userData.bl) { if (on && G.stT > 1.3) b.position.y += b.userData.v * dt; else b.rotation.z = Math.sin(G.t * 1.4 + b.position.x * 9) * 0.06; }
+}
+function updateWin(dt) {                                     // 過關：空翻跳上起司塔 → 轉身跟朋友一起跳舞 → 彈上天飛去下一關
+  G.stT += dt; KI.consume(); const P = LV.party, T = 1.15, top = P.y + TOWER_H; G.lean *= 1 - ease(dt, 6); G.yaw *= 1 - ease(dt, 6); G.flail = 0;
+  if (hopT >= 0 && hopT < 1) {
+    hopT = Math.min(1, hopT + dt / T); G.x = lerp(hop0.x, 0, hopT); G.d = lerp(hop0.d, P.td, hopT); G.y = lerp(P.y, top, hopT) + Math.sin(hopT * Math.PI) * 2.1; G.flip = hopT; G.air = G.crouch = 1; G.ground = false; G.spin += dt * 5;
+    if (hopT >= 1) { G.y = top; G.flip = 0; G.ground = true; G.v = 0; G.squash = 1; SFX.land(); SFX.win(); say('win', 5); caption('起司派對！', 3); for (const [x, q] of P.cannons) burst(x, P.y + 1.2, -q, 26, CONF, 5.2, 0.075, 2.6); }
+  } else {
+    G.squash *= 1 - ease(dt, 9); const s = G.stT; if (s < 6.2) { G.crouch *= 1 - ease(dt, 8); G.air *= 1 - ease(dt, 8); G.turn += (Math.PI + look.yaw - LV.secs[G.sec].h + Math.sin(s * 3) * 0.3 - G.turn) * ease(dt, 4); if (R() < dt * 9) burst((R() - 0.5) * 9, top + 3.2, -P.td + (R() - 0.5) * 5, 1, CONF, 0.6, 0.065, 2.4); if (s > 3.4 && !P.again) { P.again = true; for (const [x, q] of P.cannons) burst(x, P.y + 1.2, -q, 18, CONF, 5, 0.075, 2.4); SFX.eat(); } }
+    else { if (!P.up) { P.up = true; SFX.pad(); G.vy = 9; } G.crouch = G.air = 1; G.vy += 6 * dt; G.y += G.vy * dt; G.turn += dt * 9; G.ground = false; }
+    $('fade').style.opacity = clamp((s - 6.9) / 0.5, 0, 1); if (s > 7.5) { startLevel(save.level, true); G.fadeIn = 0.5; say('next', 3); }
+  }
 }
 
 /* ===================== 擺姿勢與鏡頭 ===================== */
 let camInit = true; const cp = new THREE.Vector3(), look = { yaw: 0, pitch: 0.262, h: 3.15, b: 4.75 };
 function present(dt) {
   const L = G.lean, al = Math.abs(L), si = Math.sin(L), hw = WW / 2 - 0.05;
-  hero.position.set(G.x, G.y, -G.d); yawG.rotation.y = -G.yaw;
+  const H = LV.secs[G.sec].h; toWorld(G.x, G.y, G.d, hero.position); hero.rotation.y = H; flipG.rotation.x = -Math.PI * 2 * THREE.MathUtils.smoothstep(G.flip, 0, 1); yawG.rotation.y = -G.yaw;
   leanG.position.set(si * WR * (al > 1 ? 0.6 : 0.9), Math.cos(L) * WR + Math.abs(si) * hw * THREE.MathUtils.smoothstep(al, 0.1, 1.2), 0); leanG.rotation.z = -L; wheel.rotation.x = -G.spin;
   leanG.scale.set(1 + G.squash * 0.06, 1 - G.squash * 0.07, 1 + G.squash * 0.03);
   // 老鼠踩在輪子最高點；側翻時掛在輪子邊緣
@@ -257,18 +320,20 @@ function present(dt) {
   mouse.root.rotation.set(0, G.turn, -L * lerp(0.30, 0.25, k));
   mouse.pose({ crouch: G.crouch, air: G.air, step: G.step, moving: clamp(G.v / 3, 0, 1) * (G.st === 'roll' ? 1 : 0), lean: G.st === 'tip' ? G.side * 0.05 : clamp(L, -0.5, 0.5), flail: G.flail, t: G.t, dance: G.phase === 'win' && G.stT > 0.5 });
   // 蓄力表
-  if (G.gaugeT > 0) G.gaugeT -= dt; const show = G.charge >= 0 || G.gaugeT > 0; gauge.visible = show; if (show) { if (G.charge >= 0) G.gk = G.charge; drawGauge(G.charge >= 0 ? 0.12 + G.charge * 0.88 : G.gk * G.gaugeT / 0.35); gauge.position.set(G.x + 1.05, G.y + 2.35, -G.d); }
+  if (G.gaugeT > 0) G.gaugeT -= dt; const show = G.charge >= 0 || G.gaugeT > 0; gauge.visible = show; if (show) { if (G.charge >= 0) G.gk = G.charge; drawGauge(G.charge >= 0 ? 0.12 + G.charge * 0.88 : G.gk * G.gaugeT / 0.35); gauge.position.copy(toWorld(G.x + 1.05, G.y + 2.35, G.d, tmpV)); }
   for (let i = 0; i < BITS; i++) { const b = bits[i]; b.t += dt; if (b.t < b.life) { b.v.y -= (b.life > 1.2 ? 1.6 : 7) * dt; b.p.addScaledVector(b.v, dt); const s = b.s * Math.min(1, (b.life - b.t) * 5); mtx.makeScale(s, s, s); mtx.setPosition(b.p); } else mtx.makeScale(0, 0, 0); bitM.setMatrixAt(i, mtx); } bitM.instanceMatrix.needsUpdate = true;
 
   const P = G.plat || LV.plats[0], pit = P ? P.pitch : 0; let tyaw = -G.yaw * 0.32, tp = lerp(0.262, 0.47, pit), th = lerp(3.15, 4.35, pit), tb = lerp(4.9, 4.6, pit) + clamp(G.v / 5, 0, 1) * 0.35, off = 0;
   if (G.phase === 'title') { tyaw = Math.PI + 0.55; tp = 0.10; th = 2.45; tb = 4.4; off = 1.15; }
-  if (G.phase === 'win') { tyaw = 0.32; tp = 0.12; th = 2.5; tb = 5.2; }
+  if (G.phase === 'win') { tyaw = Math.sin(Math.max(0, G.stT - 1.2) * 0.8) * 0.42; tp = 0.2; th = 3.2; tb = 11.5; }
+  tyaw += H;
   const e = camInit ? 1 : ease(dt, 3.2); look.yaw += (tyaw - look.yaw) * e; look.pitch += (tp - look.pitch) * e; look.h += (th - look.h) * e; look.b += (tb - look.b) * e;
-  const fx = -Math.sin(look.yaw), fz = -Math.cos(look.yaw), rx = -fz, rz = fx, ty = G.st === 'fall' ? cp.y : (G.ground ? G.y : Math.max(P ? P.y : 0, G.y * 0.45 + (P ? P.y : 0) * 0.55)) + look.h;
-  const tx = G.x - fx * look.b - rx * off, tz = -G.d - fz * look.b - rz * off; cp.x += (tx - cp.x) * (camInit ? 1 : ease(dt, 7)); cp.z = camInit ? tz : cp.z + (tz - cp.z) * ease(dt, 14); cp.y += (ty - cp.y) * (camInit ? 1 : ease(dt, 6)); camInit = false;
+  const fx = -Math.sin(look.yaw), fz = -Math.cos(look.yaw), rx = -fz, rz = fx, ty = G.phase === 'win' && LV.party ? LV.party.y + TOWER_H * 0.75 + look.h : G.st === 'fall' ? cp.y : (G.ground ? G.y : Math.max(P ? P.y : 0, lerp(P ? P.y : 0, G.y, G.flip ? 0.88 : 0.45))) + look.h;
+  const hx = hero.position.x, hz = hero.position.z, ex = hx - fx * look.b - rx * off - cp.x, ez = hz - fz * look.b - rz * off - cp.z, kf = camInit ? 1 : ease(dt, 14), kr = camInit ? 1 : ease(dt, 7);
+  const ef = (ex * fx + ez * fz) * kf, er = (ex * rx + ez * rz) * kr; cp.x += fx * ef + rx * er; cp.z += fz * ef + rz * er; cp.y += (ty - cp.y) * (camInit ? 1 : ease(dt, 6)); camInit = false;
   if (G.st === 'fall') look.pitch += (0.62 - look.pitch) * ease(dt, 2.5);
   camera.position.copy(cp); camera.rotation.set(-look.pitch, look.yaw, 0, 'YXZ');
-  sun.target.position.set(G.x, 0, -G.d - 4); sun.position.copy(sun.target.position).addScaledVector(sunDir, 32); sky.update(camera, G.t);
+  toWorld(G.x, G.y - 0.5, G.d + 4, sun.target.position); sun.position.copy(sun.target.position).addScaledVector(sunDir, 32); sky.update(camera, G.t);
   if (roll && AC.state === 'running') { const on = G.phase === 'play' && G.ground && !G.pauseUntil ? clamp(Math.abs(G.v) / 5, 0, 1) : 0; roll.g.gain.setTargetAtTime(on * 0.16, AC.currentTime, 0.05); roll.f.frequency.setTargetAtTime(150 + on * 170, AC.currentTime, 0.08); }
 }
 
@@ -293,23 +358,29 @@ function tick(dt) { let r = dt; while (r > 1e-4) { const s = Math.min(1 / 60, r)
 const ENV = 0.6; hero.traverse(o => { if (o.material && 'envMapIntensity' in o.material) o.material.envMapIntensity = ENV + 0.1; }); for (const k in M) if ('envMapIntensity' in M[k]) M[k].envMapIntensity = ENV;
 requestAnimationFrame(frame);
 function autoplay() {                                         // 自動玩家：對準下一塊平台、邊緣起跳、閃積木、跳矮欄
-  const i = LV.plats.indexOf(G.plat), p = LV.plats[i], n = LV.plats[i + 1] || p; if (!p) return; let tx = clamp(G.x, n.x - n.w / 2 + 1.1, n.x + n.w / 2 - 1.1); if (n.narrow || n.move) tx = n.x; if (G.d < p.d0 + 1 || p.narrow) tx = clamp(tx, p.x - p.w / 2 + 0.9, p.x + p.w / 2 - 0.9);
-  for (const o of LV.obs) if (o.kind === 'block' && !o.fly && o.d > G.d - 0.5 && o.d - G.d < 5.5 && Math.abs(o.x - tx) < 1.35) tx = o.x + (G.x >= o.x ? 1.5 : -1.5);
-  G.touchStick = clamp((tx - G.x) * 0.7, -0.85, 0.85); const hz = LV.obs.some(o => o.kind === 'hurdle' && !o.fly && o.d - G.d < 2.3 && o.d > G.d);
+  const i = LV.plats.indexOf(G.plat), p = LV.plats[i], n = LV.plats[i + 1] && LV.plats[i + 1].sec === p.sec ? LV.plats[i + 1] : p; if (!p) return; let tx = clamp(G.x, n.x - n.w / 2 + 1.1, n.x + n.w / 2 - 1.1); if (n.narrow || n.move) tx = n.x; if (G.d < p.d0 + 1 || p.narrow) tx = clamp(tx, p.x - p.w / 2 + 0.9, p.x + p.w / 2 - 0.9);
+  for (const o of LV.obs) if (o.sec === G.sec && o.kind === 'block' && !o.fly && o.d > G.d - 0.5 && o.d - G.d < 5.5 && Math.abs(o.x - tx) < 1.35) tx = o.x + (G.x >= o.x ? 1.5 : -1.5);
+  G.touchStick = clamp((tx - G.x) * 0.7, -0.85, 0.85); const hz = LV.obs.some(o => o.sec === G.sec && o.kind === 'hurdle' && !o.fly && o.d - G.d < 2.3 && o.d > G.d);
   G.touchJump = false; if (G.ground && G.st === 'roll' && G.auto <= 0 && ((n !== p && n.d0 - p.d1 > 0.5 && p.d1 - G.d < 0.8) || hz)) G.auto = 0.6;
 }
 window.__start = n => { $('title').style.display = 'none'; $('hud').style.display = 'flex'; startLevel(n); };
 window.__step = (ms, auto, fn) => { manual = true; for (let i = 0; i < ms / (1000 / 60); i++) { if (auto) autoplay(); if (fn) fn(G); update(1 / 60); present(1 / 60); } };
-window.__state = () => ({ phase: G.phase, st: G.st, level: G.level, x: +G.x.toFixed(2), y: +G.y.toFixed(2), d: +G.d.toFixed(2), v: +G.v.toFixed(2), plat: LV.plats.indexOf(G.plat), falls: G.falls, got: G.got, total: LV.cheese.length });
+window.__state = () => ({ phase: G.phase, st: G.st, level: G.level, x: +G.x.toFixed(2), y: +G.y.toFixed(2), d: +G.d.toFixed(2), v: +G.v.toFixed(2), sec: G.sec, plat: LV.plats.indexOf(G.plat), falls: G.falls, got: G.got, total: LV.cheese.length });
+window.__iconFrame = k => {                                    // 選單動態圖示：左轉→跳→右轉，透明背景一格
+  manual = true; const w = 2 * Math.PI, j = clamp((k - 0.3) / 0.4, 0, 1), up = Math.sin(j * Math.PI), jumping = up > 0.01; scene.children.forEach(o => { if (!o.isLight && o !== hero && o !== sun.target) o.visible = false; });
+  G.phase = 'title'; G.sec = 0; G.x = G.d = 0; G.y = up * 1.05; G.yaw = Math.sin(k * w) * 0.75; G.lean = -Math.sin(k * w) * 0.26; G.spin = k * w; G.v = 4; G.step = k * w * 3; G.crouch = 0; G.air = up * 0.7; G.flip = 0; G.st = 'roll'; G.turn = 0; G.t = 5 + Math.sin(k * w) * 0.15; G.squash = Math.max(0, 1 - Math.abs(k - 0.74) * 14) + Math.max(0, 1 - Math.abs(k - 0.27) * 16) * 0.7; present(0.001);
+  mouse.pose({ crouch: 0, air: G.air, step: G.step, moving: jumping ? 0.2 : 1, lean: G.lean, flail: 0, t: G.t, dance: up > 0.25 });
+  camera.position.set(-2.3, 2.7, -6.2); camera.lookAt(0, 2.15, 0); camera.fov = 46; renderer.toneMappingExposure = 1.35; camera.updateProjectionMatrix(); sun.position.set(-9, 13, -12); sun.target.position.set(0, 1, 0); renderer.setClearColor(0, 0); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png');
+};
 window.__G = G; window.__LV = LV; window.__tip = tip; window.__render = () => renderer.render(scene, camera);
 // ?demo=關卡&t=毫秒&pose=tipR|tipL|jump|hold|title|win&d=位置 → 直接渲染那一格（截圖用）
 if (manual) Promise.all(texReady).then(() => {
   const n = +Q.get('demo'), pose = Q.get('pose'); if (pose !== 'title') { __start(n); capT = 0.01; }
-  if (Q.has('d')) { G.d = +Q.get('d'); G.x = +(Q.get('x') || 0); G.plat = groundAt(G.x, G.d) || G.plat; G.y = G.plat.y; camInit = true; G.v = 4.3; }
+  if (Q.has('d')) { G.sec = +(Q.get('sec') || 0); G.d = +Q.get('d'); G.x = +(Q.get('x') || 0); G.plat = groundAt(G.x, G.d) || G.plat; G.y = G.plat.y; camInit = true; G.v = 4.3; }
   __step(+(Q.get('t') || 100), Q.has('auto'));
   if (pose === 'tipR' || pose === 'tipL') { G.inv = 0; tip(pose === 'tipR' ? 1 : -1); __step(+(Q.get('pt') || 1000)); }
   if (pose === 'jump') { G.inv = 0; G.auto = 0.6; __step(+(Q.get('pt') || 400)); }
   if (pose === 'hold') __step(450, false, () => { G.touchJump = true; });
-  if (pose === 'win') { G.d = LV.goal.d + 0.1; G.x = LV.goal.x; G.y = LV.goal.y; G.plat = LV.plats[LV.plats.length - 1]; __step(+(Q.get('pt') || 2500)); }
+  if (pose === 'goal' || pose === 'win') { const g = LV.goal; G.sec = g.sec; G.plat = LV.plats[LV.plats.length - 1]; G.x = 0; G.y = g.y; G.d = pose === 'win' ? g.d + 0.1 : G.plat.d0 + 1; camInit = true; __step(+(Q.get('pt') || 3000)); }
   __render(); document.title = 'ready ' + JSON.stringify(__state());
 });

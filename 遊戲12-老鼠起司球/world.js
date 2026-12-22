@@ -230,3 +230,24 @@ export function makeBoost(w, l) {                      // 藍底黃箭頭一直�
   const m = std({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.4 }), f = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), m); f.receiveShadow = true; f.position.y = 0.075;
   G.add(at(mesh(new RoundedBoxGeometry(w + 0.1, 0.1, l + 0.1, 2, 0.03), M.bluep), 0, 0.02, 0), f); for (const s of [-1, 1]) G.add(at(mesh(new RoundedBoxGeometry(0.22, 0.2, l + 0.3, 2, 0.06), M.bar_yellow), s * (w / 2 + 0.08), 0.06, 0)); G.userData = { m, tex: t }; return G;
 }
+
+/* ---------- 圓形彈簧床 ---------- */
+const trampTex = {};
+function trampTexture(sup) {
+  if (trampTex[sup]) return trampTex[sup]; const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), a = sup ? '#b3202a' : '#27517f', b = sup ? '#ffd23a' : '#f0e8de';
+  g.fillStyle = a; g.fillRect(0, 0, 512, 512); g.globalAlpha = 0.10; g.strokeStyle = '#fff'; g.lineWidth = 1; for (let i = 0; i < 512; i += 6) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.moveTo(0, i); g.lineTo(512, i); g.stroke(); } g.globalAlpha = 1;
+  g.strokeStyle = b; g.lineWidth = 9; g.beginPath(); g.arc(256, 256, 232, 0, 7); g.stroke(); g.lineWidth = 5; g.setLineDash([18, 12]); g.beginPath(); g.arc(256, 256, 214, 0, 7); g.stroke(); g.setLineDash([]);
+  if (sup) { g.fillStyle = b; for (const y of [120, 215, 310]) { g.beginPath(); g.moveTo(256, y - 30); g.lineTo(366, y + 48); g.lineTo(366, y + 88); g.lineTo(256, y + 14); g.lineTo(146, y + 88); g.lineTo(146, y + 48); g.closePath(); g.fill(); } }
+  else { g.fillStyle = '#f2b51d'; g.lineJoin = 'round'; g.lineWidth = 14; g.beginPath(); g.moveTo(130, 300); g.quadraticCurveTo(230, 150, 372, 176); g.lineTo(388, 330); g.lineTo(136, 346); g.closePath(); g.fill(); g.stroke(); g.lineWidth = 8; g.beginPath(); g.moveTo(134, 300); g.lineTo(384, 262); g.stroke(); g.fillStyle = '#c9820f'; for (const [x, y, q] of [[200, 322, 13], [270, 302, 19], [340, 308, 15], [290, 212, 17], [340, 226, 10], [226, 240, 11]]) { g.beginPath(); g.arc(x, y, q, 0, 7); g.fill(); } }
+  const t = trampTex[sup] = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+const clothM = {}, springM = std({ color: 0xc9ced6, roughness: 0.3, metalness: 0.7 });
+export function makeTramp(r, sup, y = 0) {
+  const H = y + 14;                                      // 柱子一路伸進雲裡
+  const G = new THREE.Group(), ri = r * 0.84, cloth = new THREE.RingGeometry(0.001, ri, 44, 9).rotateX(-Math.PI / 2), m = clothM[sup] || (clothM[sup] = std({ map: trampTexture(sup), roughness: 0.6, side: THREE.DoubleSide }));
+  const f = mesh(cloth, m); f.position.y = 0.02; G.add(f); G.userData = { f, ri };
+  const seg = 12, A = [], B = []; for (let i = 0; i < seg; i++) (i % 2 ? A : B).push(new THREE.TorusGeometry(r, 0.17, 12, 8, 6.2832 / seg - 0.02).rotateX(Math.PI / 2).rotateY(i / seg * 6.2832).scale(1, 0.85, 1)); G.add(mesh(mergeGeometries(A), sup ? M.bar_yellow : M.white), mesh(mergeGeometries(B), sup ? M.redp : M.bluep));
+  const sp = [], n = Math.round(r * 15); for (let i = 0; i < n; i++) sp.push(new THREE.CylinderGeometry(0.026, 0.026, r - ri, 5).rotateZ(Math.PI / 2).translate((r + ri) / 2, 0.0, 0).rotateY(i / n * 6.2832)); G.add(mesh(mergeGeometries(sp), springM, false));
+  const lg = []; for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6 * 6.2832; lg.push(new THREE.CylinderGeometry(0.11, 0.14, H, 9).translate(Math.cos(a) * r, -H / 2 - 0.1, Math.sin(a) * r)); } lg.push(new THREE.TorusGeometry(r, 0.08, 8, 40).rotateX(Math.PI / 2).translate(0, -1.1, 0)); G.add(mesh(mergeGeometries(lg), M.post)); return G;
+}
+export function sagTramp(o, k) { const { f, ri } = o.userData, p = f.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const q = Math.hypot(p.getX(i), p.getZ(i)) / ri; p.setY(i, -k * (1 - q * q) ** 1.0); } p.needsUpdate = true; f.geometry.computeVertexNormals(); }

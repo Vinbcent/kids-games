@@ -1,6 +1,6 @@
 // 滾滾起司鼠：關卡、物理、鏡頭、聲音。測試勾子在最下面（__start／__step／__state）
 import * as THREE from 'three';
-import { T, M, COL, texReady, reseed, rnd, makeSky, makePlatform, makeFence, makeLamp, makeBlock, makeSign, makeGate, makeHurdle, makeWedge, makeWheel, wedgeGeo, makeArrow, makePad, makeWalk, makeBoost, makeBunting, makeBalloons, makeTower, TOWER_H, makeCarpet, makeArch, at, WR, WW } from './world.js?v=6';
+import { T, M, COL, texReady, reseed, rnd, makeSky, makePlatform, makeFence, makeLamp, makeBlock, makeSign, makeGate, makeHurdle, makeWedge, makeWheel, wedgeGeo, makeArrow, makePad, makeWalk, makeBoost, makeTramp, sagTramp, makeBunting, makeBalloons, makeTower, TOWER_H, makeCarpet, makeArch, at, WR, WW } from './world.js?v=7';
 import { makeMouse } from './mouse.js?v=4';
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 const KI = window.KidInput, IN = KI.state;
@@ -53,7 +53,7 @@ function burst(x, y, z, n, c, sp = 1.6, s = 0.035, life = 0.7) { toWorld(x, y, -
 
 /* ===================== 聲音（running 才排音、切背景靜音、發聲上限） ===================== */
 let AC = null, MASTER = null, roll = null; const VO = {}, recent = []; let voSrc = null, voUntil = 0, voPrio = 0;
-const LINES = { walk: 'Follow the curvy boardwalk!', boost: 'Zoom! Super speed!', start: "Hop on the cheese! Let's roll!", jump: 'Squat down low... and jump up!', nice1: 'Nice jump!', nice2: 'Wheee!', nice3: 'Super hop!', tip1: 'Whoa, whoa, whoa... Splat!', tip2: 'Oopsie! Up we go!', fall1: 'Aaaah! Into the clouds!', fall2: 'Bye bye, cheese! Try again!', narrow: 'Careful... skinny bridge!', blocks: 'Watch out for the blocks!', win: 'You did it! Cheese party!', next: 'Next course! Ready? Roll!', close: 'Too close! Take a big step back!' };
+const LINES = { tramp: 'Boing, boing! Aim for the next one!', sup: 'Red trampoline! Squat for a super bounce!', sup2: 'Super bounce!', walk: 'Follow the curvy boardwalk!', boost: 'Zoom! Super speed!', start: "Hop on the cheese! Let's roll!", jump: 'Squat down low... and jump up!', nice1: 'Nice jump!', nice2: 'Wheee!', nice3: 'Super hop!', tip1: 'Whoa, whoa, whoa... Splat!', tip2: 'Oopsie! Up we go!', fall1: 'Aaaah! Into the clouds!', fall2: 'Bye bye, cheese! Try again!', narrow: 'Careful... skinny bridge!', blocks: 'Watch out for the blocks!', win: 'You did it! Cheese party!', next: 'Next course! Ready? Roll!', close: 'Too close! Take a big step back!' };
 function initAudio() {
   if (AC) { AC.resume(); return; }
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
@@ -68,7 +68,7 @@ function tone(f0, f1, dur, type = 'sine', vol = 0.2, delay = 0) {
   if (!AC || AC.state !== 'running') return; const n = AC.currentTime; while (recent.length && n - recent[0] > 1) recent.shift(); if (recent.length > 12) return; recent.push(n);
   const t = n + delay, o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g); g.connect(MASTER); o.start(t); o.stop(t + dur + 0.02);
 }
-const SFX = { boost: () => { tone(160, 1100, 0.5, 'sawtooth', 0.07); tone(300, 1700, 0.45, 'triangle', 0.18, 0.04); tone(880, 1760, 0.18, 'triangle', 0.14, 0.4); }, pad: () => { tone(180, 900, 0.35, 'sine', 0.3); tone(360, 1500, 0.3, 'triangle', 0.12, 0.05); }, jump: () => tone(260, 720, 0.22, 'triangle', 0.25), land: () => { tone(130, 55, 0.16, 'triangle', 0.4); tone(420, 160, 0.05, 'square', 0.05); }, eat: () => { tone(660, 990, 0.08, 'triangle', 0.2); tone(990, 1320, 0.1, 'triangle', 0.15, 0.07); },
+const SFX = { boing: () => { tone(150, 520, 0.26, 'sine', 0.3); tone(310, 900, 0.2, 'triangle', 0.1, 0.03); }, boost: () => { tone(160, 1100, 0.5, 'sawtooth', 0.07); tone(300, 1700, 0.45, 'triangle', 0.18, 0.04); tone(880, 1760, 0.18, 'triangle', 0.14, 0.4); }, pad: () => { tone(180, 900, 0.35, 'sine', 0.3); tone(360, 1500, 0.3, 'triangle', 0.12, 0.05); }, jump: () => tone(260, 720, 0.22, 'triangle', 0.25), land: () => { tone(130, 55, 0.16, 'triangle', 0.4); tone(420, 160, 0.05, 'square', 0.05); }, eat: () => { tone(660, 990, 0.08, 'triangle', 0.2); tone(990, 1320, 0.1, 'triangle', 0.15, 0.07); },
   tip: () => { for (let i = 0; i < 4; i++) tone(300 + i * 70, 240, 0.1, 'sine', 0.16, i * 0.09); tone(110, 45, 0.25, 'triangle', 0.45, 0.42); }, up: () => tone(220, 560, 0.3, 'sine', 0.2), fall: () => tone(900, 130, 1.1, 'sine', 0.18), bonk: () => { tone(190, 80, 0.14, 'square', 0.14); tone(700, 500, 0.06, 'triangle', 0.15); }, win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.25, 'triangle', 0.22, i * 0.12)), alarm: () => { tone(880, 880, 0.2, 'square', 0.12); tone(660, 660, 0.2, 'square', 0.12, 0.25); } };
 function stopVo() { if (voSrc) { try { voSrc.stop(); } catch (e) {} voSrc = null; } }
 function say(id, prio = 1) {
@@ -76,6 +76,8 @@ function say(id, prio = 1) {
   if (AC && AC.state === 'running' && VO[id]) { voSrc = AC.createBufferSource(); voSrc.buffer = VO[id]; voSrc.connect(MASTER); voSrc.start(); voUntil = n + VO[id].duration * 1000 + 150; }
   else if (AC && 'speechSynthesis' in window) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(LINES[id]); u.lang = 'en-US'; u.rate = 1.05; u.pitch = 1.2 + R() * 0.3; speechSynthesis.speak(u); } catch (e) {} voUntil = n + LINES[id].length * 75 + 300; }
 }
+// 落點圈：黃＝踩得到、紅＝會掉下去
+const aim = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.6, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.9, toneMapped: false, depthWrite: false })); aim.visible = false; aim.renderOrder = 3; scene.add(aim);
 const pick = a => a[R() * a.length | 0];
 let capT = 0; function caption(s, sec = 1.6) { $('cap').textContent = s; $('cap').style.opacity = 1; capT = sec; }
 
@@ -83,7 +85,7 @@ let capT = 0; function caption(s, sec = 1.6) { $('cap').textContent = s; $('cap'
 // 每塊平台：x 中心、d0~d1 前後範圍、w 寬、y 高度；span＝身體左右走動對應的寬度；cx＝身體站中間時的位置
 const LV = { plats: [], obs: [], cheese: [], pads: [], boosts: [], secs: [], root: null, goal: null, party: null, n: 0 };
 const friends = [0x1f6db0, 0xe8a90c, 0x5a9a58, 0xe07a2c].map(c => { const m = makeMouse(c); m.root.scale.setScalar(0.95); return m; });
-const NL = 4;
+const NL = 5;
 function buildLevel(n) {
   if (LV.root) { scene.remove(LV.root); LV.root.traverse(o => { if (o.geometry && o.isMesh && o.userData.own) o.geometry.dispose(); }); }
   const root = LV.root = new THREE.Group(); scene.add(root); Object.assign(LV, { plats: [], obs: [], cheese: [], pads: [], boosts: [], secs: [], n }); reseed(11 + n * 97); G.sec = 0;
@@ -114,6 +116,11 @@ function buildLevel(n) {
     const p = Object.assign({ x: 0, x0: 0, y: 0, w, l: d - d0, bar: 'yellow', span: w - 1.4, cx: 0, pitch: 0.3, sec: si, rails, cps }, o, { d0, d1: d }); p.o = makeWalk(w, d0, d, (x, q) => bend(S, x, q), rails); p.o.traverse(m => m.userData.own = true); p.o.position.y = p.y; S.g.add(p.o); LV.plats.push(p);
     parts.reduce((q, [len, deg]) => { if (deg) { const t = Math.sign(deg), o = put(makeArrow(t), -t * (w / 2 + 5.5), p.y - 1.6, q + len * 0.55); o.rotation.y = t * 0.35; } return q + len; }, d0); return p;
   };
+  // 彈簧床：踩到就往下一塊彈（sup＝要蹲下去才彈得到下一塊，不蹲就原地彈）
+  const tramp = (gap, x, rr, o = {}) => { d += gap; const p = Object.assign({ x, x0: x, y: 0, w: rr * 2, l: rr * 2, r: rr, tramp: true, span: 7, cx: 0, pitch: 0.5, sec: si, sag: 0, sagT: 9, sagA: 0 }, o, { d0: d, d1: d + rr * 2 }); d += rr * 2; p.o = makeTramp(rr, !!p.sup, p.y); p.o.traverse(m => m.userData.own = true); put(p.o, x, p.y, d - rr); LV.plats.push(p); return p; };
+  // 只彎路線、不鋪地板（給彈簧床排成弧形用）
+  const bendPath = (len, deg) => { const S = sec, b = bend(S, 0, d), q = { d0: d, k: deg * Math.PI / 180 / len, X: b.X, D: b.D, th: b.th }; S.segs.push(q); const e = bend(S, 0, d + len - 1e-6); S.segs.push({ d0: d + len, k: 0, X: e.X, D: e.D, th: e.th }); };
+  const ring = (x, y, dd, n = 7, R0 = 1.5) => { for (let i = 0; i < n; i++) { const a = i / n * 6.283; wedge(x + Math.cos(a) * R0, y + Math.sin(a) * R0 - 0.95, dd); } };
   // 加速帶：踩上去就衝
   const boost = (p, dd, l = 5) => { const o = put(makeBoost(p.w - 1.6, l), p.x, p.y, dd); LV.boosts.push({ o, x: p.x, d: dd, hw: (p.w - 1.6) / 2, hd: l / 2, sec: si, t: 9 }); };
   // 轉角廣場：走到中央整段路轉 90 度（turn 1 右、-1 左）
@@ -183,6 +190,19 @@ function buildLevel(n) {
     p = walk(0, 4.8, [[3, 0, ''], [15, 70, ''], [4, 0, ''], [15, -70, ''], [4, 0, ''], [27, 110, 'L'], [6, 0, 'LR']], { y: 0.5 }); const b = p.d0;
     for (let i = 0; i < 4; i++) { wedge(0.5, 0.5, b + 5 + i * 3.6); wedge(-0.5, 0.5, b + 24 + i * 3.6); } for (let i = 0; i < 6; i++) wedge(0.5, 0.5, b + 44 + i * 4);
     finale(2.6, { bar: 'blue', y: 1 });
+  } else if (n === 4) {                                      // 彈簧床：直線連彈→超級彈上高台→右轉→弧形左右交錯→三連超級彈→派對
+    sun.userData = { dir: [-0.70, 0.66, -0.30] };
+    plat(0, 10, 10, { bar: 'yellow' });
+    let q = tramp(0.4, 0, 2.5, { y: -0.6, say: 'tramp' }); for (const x of [2.45, 0.2, -2.45]) { const f = q; q = tramp(1.3, x, 2.1, { y: -0.6 }); wedge((f.x + x) / 2, 1.1, (f.d1 + q.d0) / 2); wedge(x, -0.2, q.d0 + 2.1); }
+    p = plat(1.5, 9, 8, { bar: 'blue', y: -0.3 }); lampAt(-4.1, -0.3, p.d0 + 0.5); lampAt(4.1, -0.3, p.d0 + 0.5);
+    q = tramp(0.4, 0, 2.7, { y: -0.9, sup: true, say: 'sup' }); for (let i = 0; i < 3; i++) wedge(0, 0.9 + i * 0.95, q.d0 + 3.4 + i * 0.7); ring(0, 4.4, q.d1 + 0.2);
+    y = 2.6; deck(-14, 0.4, d - 8, 10, 10, 'red'); for (let i = 0; i < 3; i++) block(-11 - i * 1.4, 0.4, d - 11, false);
+    corner(1.5, 12, 1, { bar: 'yellow', y });
+    q = tramp(0.4, 0, 2.3, { y: y - 0.6 }); bendPath(31, -95); [2.3, 0, -2.3, -0.2, 2.3].forEach((x, i) => { const f = q; q = tramp(1.3, x, 1.8, { y: y - 0.6 + i * 0.2 }); wedge((f.x + x) / 2, q.y + 1.7, (f.d1 + q.d0) / 2); wedge(x, q.y + 0.3, q.d0 + 1.8); });
+    q = tramp(1.3, 0, 1.9, { y: y + 0.4, move: 1.5 }); wedge(0, q.y + 1.4, q.d0 + 1.9);
+    y = 3.2; p = plat(1.5, 9, 10, { bar: 'red', y }); block(-2.4, y, p.d0 + 5.5); block(2.6, y, p.d0 + 7); lampAt(-4.1, y, p.d0 + 0.5); lampAt(4.1, y, p.d0 + 0.5);
+    q = tramp(0.4, 0, 2.5, { y: y - 0.6, sup: true }); wedge(0, y + 1.8, q.d1 - 0.6); q = tramp(1.4, -2.7, 2.3, { y: y + 2.6, sup: true }); wedge(-2.7, q.y + 2.4, q.d1 - 0.6); q = tramp(1.4, 0.8, 3, { y: y + 5.6, sup: true }); ring(0.4, q.y + 4.7, q.d1 + 0.2, 8, 1.7);
+    finale(1.6, { bar: 'blue', y: y + 8.6 });
   } else {                                                    // 積木＋矮欄→右轉→漂浮平台＋兩段彈跳→再右轉→高空交錯→左轉
     sun.userData = { dir: [-0.85, 0.62, 0.20] };
     plat(0, 10, 13, { bar: 'red' });
@@ -210,21 +230,31 @@ try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE) || '{}')); } cat
 const store = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch (e) {} };
 const G = { sec: 0, flip: 0, phase: 'title', mode: 'touch', t: 0, x: 0, y: 0, d: 0, v: 0, vy: 0, yaw: 0, lean: 0, leanV: 0, spin: 0, ground: true, crouch: 0, squash: 0, charge: -1, auto: 0, coyote: 0, air: 0, airT: 0, st: 'roll', stT: 0, side: 1, hard: 0, flail: 0, cp: null, plat: null, level: 0, step: 0, waitT: 0, pauseUntil: 0, close: 0, lost: 0, touchStick: 0, touchJump: false, inv: 0, got: 0, gaugeT: 0, turn: 0, said: {}, bodyTx: null, falls: 0 };
 const NARROW_IN = 0.24;
-function groundAt(x, d) { let best = null; for (const p of LV.plats) { if (p.sec !== G.sec) continue; const m = p.narrow ? NARROW_IN : 0.12; if (Math.abs(x - p.x) < p.w / 2 + m && d > p.d0 - 0.25 && d < p.d1 + 0.25 && (!best || p.y > best.y)) best = p; } return best; }
-function placeAt(p) { G.boost = 0; G.sec = p.sec; Object.assign(G, { flip: 0, x: p.x, y: p.y, d: p.cps ? p.cps.filter(q => q <= G.fallD).pop() || p.cps[0] : Math.min(p.d0 + 2.2, (p.d0 + p.d1) / 2), v: 0, vy: 0, yaw: 0, lean: 0, leanV: 0, ground: true, crouch: 0, charge: -1, air: 0, airT: 0, st: 'roll', stT: 0, flail: 0, plat: p, hard: 0, inv: 1.2, waitT: 0, turn: 0, bodyTx: null }); if (p === LV.plats[0]) G.d = 0; camInit = true; }
+function groundAt(x, d) { let best = null; for (const p of LV.plats) { if (p.sec !== G.sec) continue; if (p.tramp) { const c = (p.d0 + p.d1) / 2; if (Math.hypot(x - p.x, d - c) < p.r + 0.12 + (G.oops >= 3 ? 0.35 : 0) && (!best || p.y > best.y)) best = p; continue; } const m = p.narrow ? NARROW_IN : 0.12; if (Math.abs(x - p.x) < p.w / 2 + m && d > p.d0 - 0.25 && d < p.d1 + 0.25 && (!best || p.y > best.y)) best = p; } return best; }
+function placeAt(p) { G.boost = 0; G.tr = G.fly = null; G.supT = 9; G.vx = 0; G.same = 0; G.sec = p.sec; Object.assign(G, { flip: 0, x: p.x, y: p.y, d: p.cps ? p.cps.filter(q => q <= G.fallD).pop() || p.cps[0] : Math.min(p.d0 + 2.2, (p.d0 + p.d1) / 2), v: 0, vy: 0, yaw: 0, lean: 0, leanV: 0, ground: true, crouch: 0, charge: -1, air: 0, airT: 0, st: 'roll', stT: 0, flail: 0, plat: p, hard: 0, inv: 1.2, waitT: 0, turn: 0, bodyTx: null }); if (p === LV.plats[0]) G.d = 0; camInit = true; }
 function startLevel(n, drop) { G.level = n; buildLevel(n % NL); G.cp = LV.plats[0]; G.said = {}; G.falls = G.oops = 0; G.kS = 0; placeAt(G.cp); G.phase = 'play'; G.stT = 0; hopT = -1; if (drop) { G.y = 7; G.vy = -2; G.ground = false; G.air = G.crouch = 1; } caption('第 ' + (n + 1) + ' 關'); }
-const baseV = () => 4.3 + Math.min(1.4, [0, 1, 2, 2][G.level % NL] * 0.35 + save.round * 0.3);
+const baseV = () => 4.3 + Math.min(1.4, [0, 1, 2, 2, 2][G.level % NL] * 0.35 + save.round * 0.3);
 const bodyMode = () => G.mode === 'body' && IN.bodyX != null && !IN.stick;
 
 function tip(side, bonk) { if (G.st !== 'roll' || G.inv > 0) return; G.st = 'tip'; G.stT = 0; G.side = side || (R() < 0.5 ? -1 : 1); G.charge = -1; G.auto = 0; SFX.tip(); say(bonk ? 'tip2' : 'tip1', 2); }
 function jump(k) { G.vy = 6.1 + 1.7 * k; G.v = Math.max(G.v, 4.7 + k * 0.5); G.ground = false; G.airT = 0; G.charge = -1; G.auto = 0; G.coyote = 9; G.gaugeT = 0.35; SFX.jump(); burst(G.x, G.y + 0.06, -G.d, 5, 0x5a3a22, 1.3, 0.025); }
 
+// 彈簧床：陷下去（tr）→ 彈出去（fly，前進距離自動算好，玩家只管左右對準）
+function landTramp(q) { const sup = G.supT < 0.45; G.tr = { t: 0, sup }; G.fly = null; G.y = q.y; G.ground = true; G.v = 0; G.vy = 0; G.coyote = 0; G.charge = -1; G.auto = 0; G.squash = 0.8; G.flip = 0; setPlat(q); burst(G.x, G.y + 0.1, -G.d, 5, [0xf5b61e, 0xf0e8de], 1.5, 0.04); }
+function stepTramp(dt, hit) {
+  const q = G.plat, r = G.tr; if (hit) r.sup = true; r.t += dt; const T = r.sup ? 0.34 : 0.24, k = Math.min(1, r.t / T); q.sag = Math.sin(k * Math.PI * 0.94) * (r.sup ? 0.8 : 0.48); q.sagT = 0; G.y = q.y - q.sag; G.crouch += (1 - G.crouch) * ease(dt, 20); G.air *= 1 - ease(dt, 12); G.lean *= 1 - ease(dt, 6); G.squash *= 1 - ease(dt, 9); if (k < 1) return;
+  const i = LV.plats.indexOf(q), nx = LV.plats[i + 1], up = r.sup, to = q.sup && !up ? q : nx, vy = up ? 11.4 : 7.6, dd = to.tramp ? (to.d0 + to.d1) / 2 : to.d0 + 1.7, air = (vy + Math.sqrt(Math.max(0.1, vy * vy - 28 * (to.y - q.y)))) / 14;
+  q.sagA = q.sag = up ? 0.5 : 0.3; q.sagT = 0; G.tr = null; G.y = q.y; G.fly = { to, d: dd }; G.ground = false; G.vy = vy; G.v = (dd - G.d) / air; G.vx = 0; G.airT = 0; G.coyote = 9; G.supT = 9; if (up) { G.flip = 0.001; SFX.pad(); say('sup2', 2); } else SFX.boing();
+  if (to === q) { if (++G.same % 3 === 1) { caption(G.mode === 'body' && !IN.btnDevice ? '蹲下去，再站起來！' : '按住「跳」彈更高！', 2); if (G.same > 1) say('jump', 1); } } else G.same = 0;
+}
 function update(dt) {
   G.t += dt; const now = G.t; if (capT > 0 && (capT -= dt) <= 0) $('cap').style.opacity = 0;
   for (const p of LV.plats) if (p.move) { const nx = p.x0 + Math.sin(now * 0.75) * p.move; if (G.plat === p && G.ground && G.st !== 'fall') G.x += nx - p.x; p.x = nx; p.o.position.x = nx; }
   for (const c of LV.cheese) if (!c.gone) { c.o.rotation.y = now * 1.6 + c.t; c.o.position.y = c.y + Math.sin(now * 2 + c.t) * 0.07; } else if (c.o.visible) { c.g += dt * 5; c.o.scale.setScalar(Math.max(0.01, 1.15 * (1 - c.g))); c.o.position.lerp(tmpV.set(G.x, G.y + 1.5, -G.d), 0.2); if (c.g >= 1) c.o.visible = false; }
   for (const q of LV.pads) { q.t += dt; q.o.userData.top.position.y = Math.sin(Math.min(q.t, 1) * 26) * 0.16 * Math.exp(-q.t * 5); }
   for (const q of LV.boosts) { q.t += dt; q.o.userData.m.emissiveIntensity = 0.32 + 0.14 * Math.sin(now * 4) + 0.7 * Math.exp(-q.t * 2); q.o.userData.tex.offset.y = -(now * 0.55) % 1; }
+  for (const p of LV.plats) if (p.tramp && p.sagT < 1.6) { if (!(G.tr && G.plat === p)) { p.sagT += dt; p.sag = p.sagA * Math.exp(-p.sagT * 4) * Math.cos(p.sagT * 26); } sagTramp(p.o, p.sag); }
+  { const f = G.fly, on = !!f && G.st === 'roll'; aim.visible = on; if (on) { const ok = f.to.tramp ? Math.abs(G.x - f.to.x) < f.to.r : Math.abs(G.x - f.to.x) < f.to.w / 2; toWorld(G.x, f.to.y + 0.1, f.d, aim.position); aim.material.color.setHex(ok ? 0xffd23a : 0xff5a4a); aim.scale.setScalar(1 + Math.sin(now * 9) * 0.07); } }
   updateParty(dt);
   for (const o of LV.obs) if (o.fly) { o.fly += dt; const m = o.o; m.position.x += o.vx * dt; m.position.y += (o.vy -= 14 * dt) * dt; m.position.z -= o.vd * dt; m.rotation.x -= dt * 5; m.rotation.z += dt * 3 * o.vx; if (o.fly > 3) { m.visible = false; } }
   if (G.phase === 'title') { G.crouch = 0; KI.consume(); return; }
@@ -243,7 +273,8 @@ function update(dt) {
     const cx = lerp(p.cx, nx.cx, k), span = p.narrow ? p.span : lerp(p.span, nx.narrow ? 4 : nx.span, k);
     G.bodyTx = cx + (IN.bodyX - 0.5) * span - clamp(G.kS * 1.4, -3.4, 3.4); steer = clamp((G.bodyTx - G.x) * 0.85, -0.85, 0.85);
   } else steer = IN.stick || G.touchStick;
-  const sq = G.mode === 'body' && IN.squat, btn = IN.held.A || IN.held.B || G.touchJump || sq, pressed = IN.pressed.A || IN.pressed.B; KI.consume();
+  const sq = G.mode === 'body' && IN.squat, btn = IN.held.A || IN.held.B || G.touchJump || sq, pressed = IN.pressed.A || IN.pressed.B; KI.consume(); G.supT = btn || pressed ? 0 : G.supT + dt;
+  if (G.tr) { if (G.plat.move) G.x += 0; stepTramp(dt, btn || pressed); return; }
   G.lost = G.mode === 'body' && !IN.poseSeen && !IN.stick && !btn && !G.manual ? G.lost + dt : 0; if (G.lost > 1.5) { caption('站到鏡頭前面', 0.3); steer = 0; }
   if (G.inv > 0) G.inv -= dt; G.stT += dt;
 
@@ -281,14 +312,15 @@ function update(dt) {
   const turning = Math.abs(G.yaw) > 0.8; if (turning) G.v = Math.min(G.v, 3.6);
   const yt = steer * (G.ground ? 0.72 : 0.5) * (G.v < 2 ? 1.2 : 1); G.yaw += (yt - G.yaw) * ease(dt, turning ? 2.6 : 4.5);
   const lt = steer * 0.36 + (turning ? -Math.sign(G.yaw) * 0.3 : 0) + clamp(curveK() * G.v * G.v * 0.13, -0.3, 0.3) + Math.sin(now * 2.3) * 0.035 * (1 + (G.v < 0.8 ? 1.4 : 0)); G.leanV += ((lt - G.lean) * 55 - G.leanV * 8) * dt; G.lean += G.leanV * dt;
-  const px = G.x; G.x += Math.sin(G.yaw) * Math.max(G.v, 1.2 * Math.abs(steer)) * dt;
+  if (G.fly) { G.vx += (steer * 3.3 - G.vx) * ease(dt, 7); if (G.oops >= 3) G.x += clamp(G.fly.to.x - G.x, -1, 1) * dt * (G.oops >= 6 ? 1.6 : 0.8); }
+  const px = G.x; G.x += G.fly ? G.vx * dt : Math.sin(G.yaw) * Math.max(G.v, 1.2 * Math.abs(steer)) * dt;
   if (G.ground && p.cps) {
     if (!bodyMode()) G.x -= G.kS * 0.62 * dt; const dx = G.x - p.x, sd = Math.sign(dx), out = Math.abs(dx), z = p.rails.find(q => G.d < q.d1) || p.rails[p.rails.length - 1], fenced = z.side.includes(sd > 0 ? 'R' : 'L');
     G.flail += ((out > p.w / 2 - (fenced ? 1.35 : 0.8) ? 0.55 : 0) - G.flail) * ease(dt, 9);          // 快到邊邊：手忙腳亂提醒
     if (fenced && out > p.w / 2 - 0.62) { G.x = p.x + sd * (p.w / 2 - 0.62); if (G.inv <= 0) { SFX.bonk(); G.oops++; G.v *= 0.6; G.boost = 0; burst(G.x + sd * 0.4, G.y + 0.7, -G.d, 8, [0xcdb48c, 0xf5b61e], 2); tip(-sd); return; } }
     if (!G.said.curve && curveK()) { G.said.curve = 1; caption(G.mode === 'body' ? '彎道！往內側站' : '彎道！往內側轉', 2); }
   } else if (G.flail) G.flail *= 1 - ease(dt, 9);
-  let nd = G.d + Math.cos(G.yaw) * G.v * dt; G.spin += G.v * dt / WR; G.step += G.v * dt * 2.6;
+  let nd = G.d + (G.fly ? 1 : Math.cos(G.yaw)) * G.v * dt; G.spin += G.v * dt / WR; G.step += G.v * dt * 2.6;
   // 搖桿打到底太久＝失去平衡（影片裡那一摔）；身體操控不會這樣，只有撞到東西才翻
   G.hard = Math.abs(IN.stick || G.touchStick) > 0.92 && G.ground && G.v > 3 ? G.hard + dt : 0; if (G.hard > 1.5) { G.hard = 0; tip(Math.sign(steer)); return; }
 
@@ -306,7 +338,7 @@ function update(dt) {
   G.d = nd;
 
   /* --- 跳 --- */
-  if (btn && G.charge < 0 && G.ground && !G.auto) { if (!G.btnWas || sq) { G.charge = 0; G.bySquat = sq; } } else if (pressed && !btn && !G.auto) G.auto = 0.6;
+  if (btn && G.charge < 0 && G.ground && !G.auto) { if (!G.btnWas || sq) { G.charge = 0; G.bySquat = sq; } } else if (pressed && !btn && !G.auto && !G.fly) G.auto = 0.6;
   G.btnWas = btn;
   if (G.charge >= 0 && G.ground) { G.charge = Math.min(1, G.charge + dt / 0.65); 
     if (G.bySquat) {                                         // 蹲＝蓄力，站起來＝跳；蹲太短（落地屈膝）或人不見了就取消
@@ -317,12 +349,13 @@ function update(dt) {
 
   const g = groundAt(G.x, G.d);
   if (G.ground) {
+    if (g && g.tramp && Math.abs(g.y - G.y) < 0.12) { landTramp(g); return; }
     if (g && Math.abs(g.y - G.y) < 0.12) { G.y = g.y; G.coyote = 0; setPlat(g); }
     else if (G.charge >= 0) jump(Math.max(0.3, G.charge)); else if ((G.coyote += dt) > 0.13) { G.ground = false; G.vy = -0.5; G.side = Math.sign(G.yaw) || 1; }
   } else {
     G.airT += dt; if (G.flip) G.flip = Math.min(1, G.flip + dt / 0.95); const y0 = G.y; G.vy -= 14 * dt; G.y += G.vy * dt;
-    if (g && G.vy < 0 && G.y <= g.y && y0 > g.y - 0.55) { G.y = g.y; G.ground = true; G.squash = Math.min(1, -G.vy / 7); G.coyote = 0; SFX.land(); burst(G.x, G.y + 0.05, -G.d, 8, 0x6a4628, 1.7, 0.028); G.leanV += (R() - 0.5) * 2.4; if (G.vy < -4 && R() < 0.4 && G.airT > 0.6) say(pick(['nice1', 'nice2', 'nice3']), 1); G.vy = 0; G.flip = 0; G.landT = 0.38; setPlat(g); }
-    else if (G.y < -1.1 + (G.plat ? G.plat.y : 0)) { G.st = 'fall'; G.stT = 0; G.fallD = G.d; G.side = G.plat && G.plat.cps && Math.abs(G.x) > G.plat.w / 2 ? Math.sign(G.x) : Math.sign(G.lean) || 1; SFX.fall(); say(pick(['fall1', 'fall2']), 3); return; }
+    if (g && G.vy < 0 && G.y <= g.y && y0 > g.y - 0.55) { if (g.tramp) { landTramp(g); return; } if (G.fly) { G.fly = null; G.v = Math.min(G.v, 4.6); } G.y = g.y; G.ground = true; G.squash = Math.min(1, -G.vy / 7); G.coyote = 0; SFX.land(); burst(G.x, G.y + 0.05, -G.d, 8, 0x6a4628, 1.7, 0.028); G.leanV += (R() - 0.5) * 2.4; if (G.vy < -4 && R() < 0.4 && G.airT > 0.6) say(pick(['nice1', 'nice2', 'nice3']), 1); G.vy = 0; G.flip = 0; G.landT = 0.38; setPlat(g); }
+    else if (G.y < -1.1 + (G.plat ? G.plat.y : 0)) { G.fly = null; G.st = 'fall'; G.stT = 0; G.fallD = G.d; G.side = G.plat && G.plat.cps && Math.abs(G.x) > G.plat.w / 2 ? Math.sign(G.x) : Math.sign(G.lean) || 1; SFX.fall(); say(pick(['fall1', 'fall2']), 3); return; }
   }
   if (G.landT > 0) G.landT -= dt;
   const low = !G.ground || G.charge >= 0 || G.auto > 0 || G.landT > 0; G.crouch += ((low ? 1 : 0) - G.crouch) * ease(dt, low ? 18 : 9); G.air += ((G.ground ? 0 : 1) - G.air) * ease(dt, G.ground ? 7 : 11); G.squash *= 1 - ease(dt, 9);
@@ -331,7 +364,7 @@ function update(dt) {
   if (G.sec === LV.goal.sec && G.d > LV.goal.d && G.ground) { hopT = 0; hop0 = { x: G.x, d: G.d }; G.phase = 'win'; G.stT = 0; SFX.jump(); save.level = (G.level + 1) % NL; if (save.level === 0) save.round++; store(); }
 }
 const curveK = () => bend(LV.secs[G.sec] || NOSEC, 0, G.d).k;
-function setPlat(p) { if (G.plat !== p) { G.plat = p; if (p.say && !G.said[p.say]) { G.said[p.say] = 1; say(p.say, 2); } } if (!p.narrow && !p.move) G.cp = p; }
+function setPlat(p) { if (G.plat !== p) { G.plat = p; if (p.say && !G.said[p.say]) { G.said[p.say] = 1; say(p.say, 2); } } if (!p.narrow && !p.move && !p.tramp) G.cp = p; }
 let hopT = -1, hop0 = null;
 const CONF = [0xe8b84a, 0x5b93c0, 0xc85a5a, 0x8dbb86, 0xf0e8de];
 function updateParty(dt) {                                   // 朋友們：遠遠看到你就揮手，到了一起跳
@@ -371,7 +404,7 @@ function present(dt) {
   if (G.phase === 'win') { tyaw = Math.sin(Math.max(0, G.stT - 1.2) * 0.8) * 0.42; tp = 0.2; th = 3.2; tb = 11.5; }
   tyaw += G.phase === 'play' ? headAt(G.d + 2.6) : H; const fv = baseFov + 9 * (G.fovK = (G.fovK || 0) + ((G.boost > 0 ? 1 : 0) - (G.fovK || 0)) * ease(dt, 3)); if (Math.abs(camera.fov - fv) > 0.02) { camera.fov = fv; camera.updateProjectionMatrix(); }
   const e = camInit ? 1 : ease(dt, 3.2); look.yaw += (tyaw - look.yaw) * e; look.pitch += (tp - look.pitch) * e; look.h += (th - look.h) * e; look.b += (tb - look.b) * e;
-  const fx = -Math.sin(look.yaw), fz = -Math.cos(look.yaw), rx = -fz, rz = fx, ty = G.phase === 'win' && LV.party ? LV.party.y + TOWER_H * 0.75 + look.h : G.st === 'fall' ? cp.y : (G.ground ? G.y : Math.max(P ? P.y : 0, lerp(P ? P.y : 0, G.y, G.flip ? 0.88 : 0.45))) + look.h;
+  const fx = -Math.sin(look.yaw), fz = -Math.cos(look.yaw), rx = -fz, rz = fx, ty = G.phase === 'win' && LV.party ? LV.party.y + TOWER_H * 0.75 + look.h : G.st === 'fall' ? cp.y : (G.ground ? G.y : Math.max(P ? P.y : 0, lerp(P ? P.y : 0, G.y, G.flip || G.fly ? 0.88 : 0.45))) + look.h;
   const hx = hero.position.x, hz = hero.position.z, ex = hx - fx * look.b - rx * off - cp.x, ez = hz - fz * look.b - rz * off - cp.z, kf = camInit ? 1 : ease(dt, 14), kr = camInit ? 1 : ease(dt, 7);
   const ef = (ex * fx + ez * fz) * kf, er = (ex * rx + ez * rz) * kr; cp.x += fx * ef + rx * er; cp.z += fz * ef + rz * er; cp.y += (ty - cp.y) * (camInit ? 1 : ease(dt, 6)); camInit = false;
   if (G.st === 'fall') look.pitch += (0.62 - look.pitch) * ease(dt, 2.5);
@@ -406,7 +439,8 @@ function autoplay() {                                         // 自動玩家：
   const i = LV.plats.indexOf(G.plat), p = LV.plats[i], n = LV.plats[i + 1] && LV.plats[i + 1].sec === p.sec ? LV.plats[i + 1] : p; if (!p) return; let tx = clamp(G.x, n.x - n.w / 2 + 1.1, n.x + n.w / 2 - 1.1); if (n.narrow || n.move) tx = n.x; if (G.d < p.d0 + 1 || p.narrow) tx = clamp(tx, p.x - p.w / 2 + 0.9, p.x + p.w / 2 - 0.9);
   for (const o of LV.obs) if (o.sec === G.sec && o.kind === 'block' && !o.fly && o.d > G.d - 0.5 && o.d - G.d < 5.5 && Math.abs(o.x - tx) < 1.35) tx = o.x + (G.x >= o.x ? 1.5 : -1.5);
   G.touchStick = clamp((tx - G.x) * 0.7 + (p.cps && !window.__noob ? G.kS * 0.62 / Math.max(3, G.v) / 0.72 : 0), -0.85, 0.85); const hz = LV.obs.some(o => o.sec === G.sec && o.kind === 'hurdle' && !o.fly && o.d - G.d < 2.3 && o.d > G.d);
-  G.touchJump = false; if (G.ground && G.st === 'roll' && G.auto <= 0 && ((n !== p && n.d0 - p.d1 > 0.5 && p.d1 - G.d < 0.8) || hz)) G.auto = 0.6;
+  if (G.fly || p.tramp) { const t = G.fly ? G.fly.to : p; G.touchStick = window.__noob ? 0 : clamp((t.x - G.x) * 0.9, -0.85, 0.85); G.touchJump = !!t.sup && !window.__nosup && (G.vy < -2 || !!G.tr); return; }
+  G.touchJump = false; if (G.ground && G.st === 'roll' && G.auto <= 0 && ((n !== p && n.d0 - p.d1 > 0.5 && !n.tramp && p.d1 - G.d < 0.8) || hz)) G.auto = 0.6;
 }
 window.__start = n => { $('title').style.display = 'none'; $('hud').style.display = 'flex'; startLevel(n); };
 window.__step = (ms, auto, fn) => { manual = true; for (let i = 0; i < ms / (1000 / 60); i++) { if (auto) autoplay(); if (fn) fn(G); update(1 / 60); present(1 / 60); } };

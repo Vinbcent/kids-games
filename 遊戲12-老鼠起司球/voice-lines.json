@@ -12,6 +12,9 @@
 "blocks":{"text":"Watch out for the blocks!","dir":"playful warning"},
 "walk":{"text":"Follow the curvy boardwalk!","dir":"curious and swaying, playful"},
 "boost":{"text":"Zoom! Super speed!","dir":"thrilled burst of speed"},
+"tramp":{"text":"Boing, boing! Aim for the next one!","dir":"bouncy, springy boing sounds, playful"},
+"sup":{"text":"Red trampoline! Squat for a super bounce!","dir":"excited, building up to super bounce"},
+"sup2":{"text":"Super bounce!","dir":"thrilled, soaring upward"},
 "win":{"text":"You did it! Cheese party!","dir":"huge celebration"},
 "next":{"text":"Next course! Ready? Roll!","dir":"build up then burst"},
 "close":{"text":"Too close! Take a big step back!","dir":"friendly but firm"}}

@@ -41,7 +41,7 @@
   };
   let prev = { A: false, B: false };
 
-  const keyMap = c => ({ Space: 'A', KeyZ: 'A', KeyX: 'B', ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' }[c]);
+  const keyMap = c => ({ Space: 'A', KeyZ: 'A', KeyX: 'B', ShiftLeft: 'B', ShiftRight: 'B', ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R', KeyW: 'U', KeyS: 'D', KeyA: 'L', KeyD: 'R' }[c]);
   addEventListener('keydown', e => { const k = keyMap(e.code); if (k) { raw.key[k] = true; e.preventDefault(); } });
   addEventListener('keyup', e => { const k = keyMap(e.code); if (k) raw.key[k] = false; });
 

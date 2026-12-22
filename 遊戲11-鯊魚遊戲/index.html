@@ -9,16 +9,17 @@
   html, body { margin: 0; height: 100%; background: #3f8fb0; color: #fff; font-family: system-ui, "Noto Sans TC", sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
   canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   video#cam { position: fixed; right: 1.5vmin; top: 1.5vmin; width: 16vmin; transform: scaleX(-1); border-radius: 1.5vmin; opacity: .8; display: none; z-index: 3; }
-  #title { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vmin; background: linear-gradient(#7fc4d6, #3f8fb0); text-align: center; padding: 3vmin; box-sizing: border-box; }
+  #title { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4vmin; background: linear-gradient(#7fc4d6, #3f8fb0); text-align: center; padding: 3vmin; box-sizing: border-box; }
   #title h1 { font-size: 8vmin; margin: 0; text-shadow: 0 .5vmin 0 rgba(0,0,0,.18); }
   #title p { font-size: 2.8vmin; margin: 0; opacity: .92; line-height: 1.6; max-width: 92vw; }
   #title .keys { display: flex; gap: 4vmin; font-size: 3.2vmin; align-items: center; }
   .dot { display: inline-flex; width: 7vmin; height: 7vmin; border-radius: 50%; align-items: center; justify-content: center; font-weight: 800; font-size: 4vmin; margin-right: 1vmin; vertical-align: middle; }
   .dot.a { background: #2fbf8f; } .dot.b { background: #ff8a3d; }
-  button.big { font-size: 4.2vmin; padding: 2.4vmin 6vmin; border: 0; border-radius: 3vmin; background: #ffd166; color: #4a3300; font-weight: 800; box-shadow: 0 .8vmin 0 rgba(0,0,0,.18); }
+  button.big { font-size: 3.6vmin; padding: 1.7vmin 6vmin; border: 0; border-radius: 3vmin; background: #ffd166; color: #4a3300; font-weight: 800; box-shadow: 0 .8vmin 0 rgba(0,0,0,.18); }
   button.big.alt { background: #e9f6ef; color: #1d4b5a; }
   #room { font-size: 3vmin; background: rgba(0,0,0,.22); border-radius: 2vmin; padding: 1.4vmin 3vmin; }
   #room b { font-size: 5vmin; letter-spacing: .25em; }
+  svg.ic { width: 1.25em; height: 1.25em; vertical-align: -.28em; margin-right: .25em; }
   #loading { font-size: 3vmin; min-height: 1.3em; }
   .tbtn { position: fixed; bottom: 4vmin; width: 22vmin; height: 22vmin; border-radius: 50%; z-index: 4; display: none; align-items: center; justify-content: center; font-size: 9vmin; font-weight: 800; color: #fff; opacity: .85; }
   .tbtn.on { filter: brightness(1.4); transform: scale(.94); }
@@ -33,9 +34,9 @@
 <div class="tbtn" id="tA">A</div>
 
 <div id="title">
-  <img src="pic/opt/CH010.webp?v=5" alt="" style="height:19vmin" onerror="this.style.display='none'">
+  <img src="pic/opt/CH010.webp?v=5" alt="" style="height:14vmin" onerror="this.style.display='none'">
   <h1>彩虹鯊魚大冒險</h1>
-  <p>幫小鯊魚把 12 片顏色貼回來。<br>🙌 手舉高往上游、手放下往下游　👣 左右走動前進後退</p>
+  <p>幫小鯊魚把 12 片顏色貼回來。<br><svg class="ic" viewBox="0 0 24 24"><path d="M12 2l6 7h-4v6h4l-6 7-6-7h4V9H6z" fill="#ffd166" stroke="#fffbe9" stroke-width="1.4" stroke-linejoin="round"/></svg>手舉高往上游、手放下往下游　<svg class="ic" viewBox="0 0 24 24"><path d="M2 12l7-6v4h6V6l7 6-7 6v-4H9v4z" fill="#7be0c0" stroke="#fffbe9" stroke-width="1.4" stroke-linejoin="round"/></svg>左右走動前進後退</p>
   <div class="keys">
     <span><span class="dot a">A</span>咬（沒按鈕會自動咬）</span>
     <span><span class="dot b">B</span>衝刺（或用力甩手）</span>
@@ -43,12 +44,14 @@
   <div id="room">另一支手機開 <u>vinbcent.github.io/kids-games/pad</u>　輸入代碼 <b id="roomCode">····</b></div>
   <button class="big" id="btnBody">用身體玩</button>
   <button class="big alt" id="btnTouch">用手指玩</button>
+  <button class="big alt" id="btnKeys">用鍵盤玩</button>
+  <p style="font-size:2.3vmin">鍵盤：方向鍵或 WASD 移動　空白鍵咬　X 或 Shift 衝刺（在這裡按 Enter 直接開始）</p>
   <div id="loading"></div>
   <button id="reset">長按這裡重新收集</button>
 </div>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="../共用/input.js"></script>
+<script src="../共用/input.js?v=2"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -80,10 +83,10 @@ const SAVE_KEY = 'g11-shark-v1';
 const COLORS = [['red', '#e57373'], ['orange', '#ffb74d'], ['yellow', '#fff176'], ['green', '#81c784'], ['blue', '#64b5f6'], ['purple', '#9575cd'],
                 ['pink', '#f48fb1'], ['turquoise', '#4dd0e1'], ['lime', '#c5e1a5'], ['navy', '#5c6bc0'], ['peach', '#ffccbc'], ['violet', '#ce93d8']];
 const UPS = {
-  mouth:  { icon: '👄', img: 'UP001', zh: '大嘴巴',   tip: '頭和嘴巴變大，咬得更遠', en: 'Big mouth!' },
-  rocket: { icon: '🚀', img: 'UP002', zh: '火箭尾巴', tip: '衝刺可以更常用',         en: 'Rocket tail!' },
-  magnet: { icon: '🧲', img: 'UP003', zh: '吸鐵',     tip: '把彩色碎片吸過來',       en: 'Magnet!' },
-  shield: { icon: '🫧', img: 'UP004', zh: '泡泡盾',   tip: '幫你擋一次水母或墨汁',   en: 'Bubble shield!' },
+  mouth:  { img: 'UP001', zh: '大嘴巴',   tip: '頭和嘴巴變大，咬得更遠', en: 'Big mouth!' },
+  rocket: { img: 'UP002', zh: '火箭尾巴', tip: '衝刺可以更常用',         en: 'Rocket tail!' },
+  magnet: { img: 'UP003', zh: '吸鐵',     tip: '把彩色碎片吸過來',       en: 'Magnet!' },
+  shield: { img: 'UP004', zh: '泡泡盾',   tip: '幫你擋一次水母或墨汁',   en: 'Bubble shield!' },
 };
 let save = { patches: 0, round: 0, ups: { mouth: 0, rocket: 0, magnet: 0, shield: 0 } };
 try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.ups) save = Object.assign(save, s); } catch (e) {}
@@ -208,7 +211,7 @@ function update(dt) {
 }
 
 function hurtCheck() {            // 回傳 true 代表這次被泡泡盾擋掉
-  if (G.shield > 0) { G.shield--; G.inv = 1.2; puff(G.cx, G.cy, 14, '#e0f7fa', '🫧'); SFX.shard(); return true; }
+  if (G.shield > 0) { G.shield--; G.inv = 1.2; puff(G.cx, G.cy, 14, '#e0f7fa', 'bubble'); SFX.shard(); return true; }
   return false;
 }
 
@@ -233,7 +236,7 @@ function updatePlay(dt) {
     G.ram = Math.max(0, G.ram - dt);
     const k = Math.sin(Math.PI * (1 - G.ram / 0.5));
     G.cx = G.sx + (B.x - 0.2 - G.sx) * k; G.cy = G.sy + (B.y - G.sy) * k;
-    if (!G.ramHit && G.ram < 0.25) { G.ramHit = true; B.hp--; B.st = 'hurt'; B.t = 0; B.bites = 0; SFX.ram(); puff(B.x, B.y, 26, '#fff59d', '💥'); say(B.hp > 0 ? 'Bam! Great hit!' : 'You beat the boss!', 4); }
+    if (!G.ramHit && G.ram < 0.25) { G.ramHit = true; B.hp--; B.st = 'hurt'; B.t = 0; B.bites = 0; SFX.ram(); puff(B.x, B.y, 26, '#fff59d', 'boom'); say(B.hp > 0 ? 'Bam! Great hit!' : 'You beat the boss!', 4); }
   } else { G.cx = G.sx + (G.dashT > 0 ? Math.sin(Math.PI * (1 - G.dashT / 0.6)) * 0.2 : 0); G.cy = G.sy; }
   const dashing = G.dashT > 0 || G.ram > 0;
   const scroll = L.kind === 'boss' ? 0 : SCROLL * (G.dashT > 0 ? 2.2 : 1);
@@ -280,19 +283,19 @@ function updatePlay(dt) {
       continue;
     }
     if (biting && inMouth && canAct) {
-      if (e.k === 'fish') { e.dead = true; SFX.eat(); puff(e.x, e.y, 6, '#fff', R() < 0.3 ? '😋' : null); if (L.kind === 'feed') G.prog++; if (R() < 0.25) say('Yummy!', 0); }
+      if (e.k === 'fish') { e.dead = true; SFX.eat(); puff(e.x, e.y, 6, '#fff', R() < 0.3 ? 'yum' : null); if (L.kind === 'feed') G.prog++; if (R() < 0.25) say('Yummy!', 0); }
       else if (e.k === 'puffer') { e.dead = true; G.st = 'puff'; G.stT = 1.9; G.chompT = 0; SFX.boing(); say('Puffer fish! Boing!', 2); puff(e.x, e.y, 10, '#fff59d'); }
       else if (e.k === 'jelly') { e.dead = true; G.st = 'zap'; G.stT = 1.2; G.inv = 2; SFX.zap(); say('Zap! Tingly!', 2); }
       else if (e.k === 'chest' && e.hit !== G.chompId) {
         e.hit = G.chompId; e.hp--; e.shake = 0.2; SFX.crack();
-        if (e.hp <= 0) { e.dead = true; puff(e.x, e.y, 14, '#ffe082', '✨'); for (let i = 0; i < 5; i++) spawn('shard', { r: 0.028, x: e.x, y: e.y, vy: (i - 2) * 0.14, vx: 0.45 + R() * 0.15, c: COLORS[R() * 12 | 0][1] }); say('Treasure!', 1); }
+        if (e.hp <= 0) { e.dead = true; puff(e.x, e.y, 14, '#ffe082', 'spark'); for (let i = 0; i < 5; i++) spawn('shard', { r: 0.028, x: e.x, y: e.y, vy: (i - 2) * 0.14, vx: 0.45 + R() * 0.15, c: COLORS[R() * 12 | 0][1] }); say('Treasure!', 1); }
       }
       if (e.dead) continue;
     }
     if (!touch) continue;
     if (dashing) {
       if (e.k === 'crate') {
-        e.dead = true; SFX.crack(); puff(e.x, e.y, 14, '#bc8f6b', '💥');
+        e.dead = true; SFX.crack(); puff(e.x, e.y, 14, '#bc8f6b', 'boom');
         for (let i = 0; i < 3; i++) spawn(L.kind === 'treasure' ? 'shard' : 'fish', { r: L.kind === 'treasure' ? 0.028 : 0.034, x: e.x, y: e.y, vy: (i - 1) * 0.2, vx: 0.55, c: COLORS[R() * 12 | 0][1] });
       } else if (e.k === 'jelly' || e.k === 'puffer') { e.vy = (e.y < G.cy ? -1 : 1) * 0.6; e.vx = 0.4; }
       else if (e.k === 'ink') { e.dead = true; puff(e.x, e.y, 8, '#37474f'); }
@@ -301,7 +304,7 @@ function updatePlay(dt) {
     if (e.k === 'fish' || e.k === 'puffer') { e.vy = (e.y < G.cy ? -1 : 1) * 0.35; continue; }   // 沒咬到：小魚閃開
     if (G.inv > 0 || G.st) { if (e.k === 'ink') e.dead = true; continue; }
     if (e.k === 'jelly') { e.vy = (e.y < G.cy ? -1 : 1) * 0.5; if (!hurtCheck()) { G.st = 'zap'; G.stT = 1.2; G.inv = 2.2; SFX.zap(); once('zap', 'Ouch! Jellyfish!', 2); } }
-    else if (e.k === 'crate') { e.vy = (e.y < G.cy ? -1 : 1) * 0.5; G.st = 'bonk'; G.stT = 0.5; G.inv = 1; SFX.bonk(); puff(G.cx + 0.1, G.cy - 0.08, 6, '#fff59d', '💫'); once('crate', 'Dash to break the box!', 2); }
+    else if (e.k === 'crate') { e.vy = (e.y < G.cy ? -1 : 1) * 0.5; G.st = 'bonk'; G.stT = 0.5; G.inv = 1; SFX.bonk(); puff(G.cx + 0.1, G.cy - 0.08, 6, '#fff59d', 'dizzy'); once('crate', 'Dash to break the box!', 2); }
     else if (e.k === 'ink') {
       e.dead = true;
       if (!hurtCheck()) { G.inkT = 1.8; G.inv = 1.5; SFX.ink(); B.inks++; if (B.inks >= 5) { B.inks = 0; B.bites = 0; G.gagT = 2.5; say('Inky shark! Ha ha ha!', 4); } else once('ink', 'Eww! Ink!', 2); }
@@ -329,7 +332,7 @@ function updateBoss(dt, B) {
     B.ext = Math.min(1, B.t / 0.35);
     const near = Math.hypot(B.tx - bc.x, B.ty - bc.y) < mouthR() + 0.06;
     if (B.ext >= 1 && G.chompT > 0.06 && near) {
-      B.bites++; SFX.yeow(); puff(B.tx, B.ty, 10, '#ce93d8', '❗');
+      B.bites++; SFX.yeow(); puff(B.tx, B.ty, 10, '#ce93d8', 'bang');
       if (B.bites >= B.need) { B.st = 'dizzy'; B.t = 0; say('Now dash! Go go go!', 4); } else { B.st = 'idle'; B.tentT = 2; say('Yeow!', 1); }
     } else if (B.t > 3.6) { B.st = 'idle'; B.tentT = 2.5; }
     if (B.ext >= 1 && B.st === 'tent' && near) G.hintA = 0.15;
@@ -503,7 +506,7 @@ function drawBoss(B) {
     const woozy = B.st === 'dizzy' || B.st === 'hurt' || B.st === 'dead';
     g.save(); g.translate(x, y + X(Math.sin(G.t * 2.2) * 0.008)); g.rotate(rot + (woozy ? Math.sin(G.t * 5) * 0.12 : Math.sin(G.t * 1.3) * 0.05));
     spr((woozy && IMG.BS002) || IMG.BS001, X(0.4) * sc); g.restore();
-    if (B.st === 'dizzy') { g.font = `${X(0.05)}px system-ui`; g.textAlign = 'center'; for (let i = 0; i < 3; i++) g.fillText('⭐', x + Math.cos(G.t * 4 + i * 2.1) * r * 1.2, y - r * 1.5 + Math.sin(G.t * 4 + i * 2.1) * r * 0.25); }
+    if (B.st === 'dizzy') for (let i = 0; i < 3; i++) glyph('star', x + Math.cos(G.t * 4 + i * 2.1) * r * 1.2, y - r * 1.5 + Math.sin(G.t * 4 + i * 2.1) * r * 0.25, X(0.05), G.t * 3 + i);
     return;
   }
   g.save(); g.translate(x, y); g.rotate(rot);
@@ -517,13 +520,13 @@ function drawBoss(B) {
   } else { g.fillStyle = '#263238'; const lx = clamp((G.sx - B.x) * 0.3, -0.08, 0.08); g.beginPath(); g.arc(-r * 0.36 + X(lx) * 0.3, r * 0.22, r * 0.12, 0, TAU); g.arc(r * 0.36 + X(lx) * 0.3, r * 0.22, r * 0.12, 0, TAU); g.fill(); }
   g.strokeStyle = '#5e4b8b'; g.lineWidth = r * 0.07; g.beginPath(); g.arc(0, r * 0.5, r * 0.18, 0.2, Math.PI - 0.2); g.stroke();
   g.restore();
-  if (B.st === 'dizzy') { g.font = `${X(0.05)}px system-ui`; g.textAlign = 'center'; for (let i = 0; i < 3; i++) g.fillText('⭐', x + Math.cos(G.t * 4 + i * 2.1) * r * 1.1, y - r * 1.1 + Math.sin(G.t * 4 + i * 2.1) * r * 0.25); }
+  if (B.st === 'dizzy') for (let i = 0; i < 3; i++) glyph('star', x + Math.cos(G.t * 4 + i * 2.1) * r * 1.1, y - r * 1.1 + Math.sin(G.t * 4 + i * 2.1) * r * 0.25, X(0.05), G.t * 3 + i);
 }
 
 function upIcon(k, cx, cy, size) {          // cx, cy, size 都是像素
   const im = IMG[UPS[k].img];
   if (im) { const sc = size / Math.max(im.width, im.height); g.drawImage(im, cx - im.width * sc / 2, cy - im.height * sc / 2, im.width * sc, im.height * sc); }
-  else { g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${size * 0.8}px system-ui`; g.fillText(UPS[k].icon, cx, cy); }
+  else { g.fillStyle = '#ffd166'; g.beginPath(); g.arc(cx, cy, size * 0.4, 0, TAU); g.fill(); g.fillStyle = '#4a3300'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${size * 0.4}px system-ui`; g.fillText(UPS[k].zh[0], cx, cy); }
 }
 
 function btnIcon(x, y, label, color, k = 1) {
@@ -570,12 +573,12 @@ function drawHud() {
     }
   } else if (G.boss) {
     g.fillStyle = '#fff'; g.font = `${X(0.05)}px system-ui`;
-    for (let i = 0; i < 3; i++) { g.globalAlpha = i < G.boss.hp ? 1 : 0.25; g.fillText('🧡', X(AR / 2 + (i - 1) * 0.07), X(0.055)); } g.globalAlpha = 1;
+    for (let i = 0; i < 3; i++) { g.globalAlpha = i < G.boss.hp ? 1 : 0.25; glyph('heart', X(AR / 2 + (i - 1) * 0.07), X(0.055), X(0.055)); } g.globalAlpha = 1;
     for (let i = 0; i < G.boss.need; i++) { g.fillStyle = i < G.boss.bites ? '#f8bbd0' : 'rgba(255,255,255,.3)'; g.beginPath(); g.arc(X(AR / 2 + (i - (G.boss.need - 1) / 2) * 0.04), X(0.105), X(0.012), 0, TAU); g.fill(); }
   }
   // 12 片收集條
   for (let i = 0; i < 12; i++) { const xx = X(0.04 + i * 0.034), yy = X(0.96), r = X(0.014); g.fillStyle = i < save.patches ? COLORS[i][1] : 'rgba(255,255,255,.28)'; tri([xx, yy - r], [xx + r, yy + r * 0.8], [xx - r, yy + r * 0.8]); g.fill(); }
-  if (save.round) { g.font = `${X(0.035)}px system-ui`; g.textAlign = 'left'; g.fillStyle = '#fff'; g.fillText('👑×' + save.round, X(0.46), X(0.958)); g.textAlign = 'center'; }
+  if (save.round) { g.font = `${X(0.035)}px system-ui`; g.textAlign = 'left'; g.fillStyle = '#fff'; glyph('crown', X(0.475), X(0.955), X(0.042)); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText('×' + save.round, X(0.5), X(0.958)); g.textAlign = 'center'; }
   // 能力與按鈕狀態
   g.fillStyle = '#fff'; g.font = `${X(0.036)}px system-ui`; let ux = 0.5 + (save.round ? 0.12 : 0);
   for (const k in UPS) if (save.ups[k]) {          // 每種能力一個圖示，底下的小點是等級
@@ -592,11 +595,43 @@ function drawHud() {
   if (!IN.btnDevice && IN.room && G.mode === 'body') { g.font = `${X(0.024)}px system-ui`; g.fillStyle = 'rgba(255,255,255,.75)'; g.textAlign = 'left'; g.fillText('遙控器代碼 ' + IN.room, X(0.02), X(0.03)); g.textAlign = 'center'; }
 }
 
-function banner(big, small) {
+function banner(big, small, icon) {
   g.fillStyle = 'rgba(20,60,80,.55)'; g.fillRect(0, X(0.3), W, X(0.3));
+  const bx = W * 0.64;                       // 偏右，不要蓋到左邊的鯊魚
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `800 ${X(0.1)}px system-ui`; g.fillText(big, W / 2, X(0.41));
-  g.font = `${X(0.05)}px system-ui`; g.fillText(small, W / 2, X(0.53));
+  g.font = `800 ${X(0.1)}px system-ui`; g.fillText(big, bx, X(0.41));
+  g.font = `${X(0.05)}px system-ui`;
+  const iw = icon ? X(0.11) : 0, tw = g.measureText(small).width;
+  g.fillText(small, bx + iw / 2, X(0.53));
+  if (icon) {                                // 關卡目標的小圖：用遊戲裡同一張素材
+    const ix = bx - tw / 2 - iw * 0.15, iy = X(0.53), im = icon === 'fish' ? IMG.EN003 : icon === 'boss' ? IMG.BS001 : null;
+    if (im) { const sc = X(0.1) / Math.max(im.width, im.height); g.drawImage(im, ix - im.width * sc / 2, iy - im.height * sc / 2, im.width * sc, im.height * sc); }
+    else glyph('shard', ix, iy, X(0.075));
+  }
+}
+
+// 向量小圖示（不用 emoji）：紙片風，奶油色描邊。cx, cy, s 是像素
+function starPath(cx, cy, r, n = 5, inner = 0.46, rot = -Math.PI / 2) {
+  g.beginPath();
+  for (let i = 0; i < n * 2; i++) { const a = rot + i * Math.PI / n, rr = i % 2 ? r * inner : r; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+  g.closePath();
+}
+function glyph(k, cx, cy, s, rot = 0) {
+  g.save(); g.translate(cx, cy); if (rot) g.rotate(rot);
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  const r = s / 2, paper = c => { g.strokeStyle = '#fffbe9'; g.lineWidth = s * 0.12; g.stroke(); g.fillStyle = c; g.fill(); };
+  if (k === 'star') { starPath(0, 0, r); paper('#ffc928'); starPath(0, 0, r * 0.45); g.fillStyle = '#fff3b0'; g.fill(); }
+  else if (k === 'spark') { starPath(0, 0, r, 4, 0.3); paper('#ffe082'); starPath(r * 0.75, -r * 0.7, r * 0.35, 4, 0.3); paper('#fff'); }
+  else if (k === 'boom') { starPath(0, 0, r * 1.15, 9, 0.62); paper('#ff7a3d'); starPath(0, 0, r * 0.7, 9, 0.6, -1.2); g.fillStyle = '#ffd166'; g.fill(); starPath(0, 0, r * 0.3, 5, 0.5); g.fillStyle = '#fff'; g.fill(); }
+  else if (k === 'dizzy') { for (let i = 0; i < 3; i++) { const a = i * TAU / 3; starPath(Math.cos(a) * r * 0.75, Math.sin(a) * r * 0.75, r * (0.5 - i * 0.08)); paper(['#ffc928', '#ff9f6b', '#8fd3f4'][i]); } }
+  else if (k === 'bubble') { g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fillStyle = 'rgba(224,247,250,.45)'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = s * 0.08; g.stroke(); g.beginPath(); g.arc(0, 0, r * 0.62, -2.6, -1.7); g.stroke(); g.beginPath(); g.arc(r * 1.05, -r * 0.9, r * 0.28, 0, TAU); g.stroke(); }
+  else if (k === 'bang') { g.beginPath(); g.moveTo(-r * 0.3, -r); g.lineTo(r * 0.3, -r); g.lineTo(r * 0.14, r * 0.25); g.lineTo(-r * 0.14, r * 0.25); g.closePath(); paper('#ff5a5f'); g.beginPath(); g.arc(0, r * 0.75, r * 0.22, 0, TAU); paper('#ff5a5f'); }
+  else if (k === 'heart' || k === 'yum') { g.beginPath(); g.moveTo(0, r * 0.85); g.bezierCurveTo(-r * 1.5, -r * 0.1, -r * 0.75, -r * 1.15, 0, -r * 0.4); g.bezierCurveTo(r * 0.75, -r * 1.15, r * 1.5, -r * 0.1, 0, r * 0.85); g.closePath(); paper(k === 'yum' ? '#ff8fab' : '#ff8a3d'); g.beginPath(); g.arc(-r * 0.38, -r * 0.3, r * 0.16, 0, TAU); g.fillStyle = 'rgba(255,255,255,.75)'; g.fill(); }
+  else if (k === 'crown') { g.beginPath(); g.moveTo(-r, r * 0.6); g.lineTo(-r, -r * 0.45); g.lineTo(-r * 0.45, r * 0.05); g.lineTo(0, -r * 0.8); g.lineTo(r * 0.45, r * 0.05); g.lineTo(r, -r * 0.45); g.lineTo(r, r * 0.6); g.closePath(); paper('#ffc928'); g.fillStyle = '#ff7a3d'; g.fillRect(-r, r * 0.3, s, r * 0.3); }
+  else if (k === 'shard') { g.beginPath(); g.moveTo(0, -r); g.lineTo(r, r * 0.8); g.lineTo(-r, r * 0.8); g.closePath(); paper('#ff9f6b'); g.beginPath(); g.moveTo(0, -r); g.lineTo(r, r * 0.8); g.lineTo(0, r * 0.2); g.closePath(); g.fillStyle = '#ffd166'; g.fill(); }
+  else if (k === 'person') { g.strokeStyle = '#fff'; g.fillStyle = '#fff'; g.lineWidth = s * 0.16; g.beginPath(); g.arc(0, -r * 0.62, r * 0.26, 0, TAU); g.fill(); g.beginPath(); g.moveTo(0, -r * 0.2); g.lineTo(0, r * 0.35); g.moveTo(0, r * 0.35); g.lineTo(-r * 0.35, r); g.moveTo(0, r * 0.35); g.lineTo(r * 0.35, r); g.moveTo(0, -r * 0.05); g.lineTo(-r * 0.55, r * 0.2); g.moveTo(0, -r * 0.05); g.lineTo(r * 0.6, -r * 0.75); g.stroke(); }
+  else if (k === 'stop') { g.beginPath(); g.arc(0, 0, r, 0, TAU); paper('#ff5a5f'); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(-r * 0.62, -r * 0.17, r * 1.24, r * 0.34, r * 0.1); g.fill(); }
+  g.restore();
 }
 
 function draw() {
@@ -644,7 +679,7 @@ function draw() {
   if (G.phase === 'play' || G.phase === 'intro') drawPlayer();
   for (const p of G.parts) {
     g.globalAlpha = Math.max(0, 1 - p.t / p.life);
-    if (p.txt) { g.font = `${X(0.06)}px system-ui`; g.textAlign = 'center'; g.fillText(p.txt, X(p.x), X(p.y)); }
+    if (p.txt) glyph(p.txt, X(p.x), X(p.y), X(0.07) * Math.min(1, 0.4 + p.t * 5), p.txt === 'dizzy' ? p.t * 8 : 0);
     else { g.fillStyle = p.c; g.beginPath(); g.arc(X(p.x), X(p.y), X(p.r), 0, TAU); g.fill(); }
   }
   g.globalAlpha = 1;
@@ -652,8 +687,8 @@ function draw() {
 
   if (G.phase === 'play' || G.phase === 'intro') drawHud();
   if (G.phase === 'intro') {
-    const s = L.kind === 'feed' ? `🐟 × ${L.goal}　　按 A 咬` : L.kind === 'treasure' ? `🔺 × ${L.goal}　　寶箱咬 3 下・木箱按 B` : '🐙 咬觸手 → 按 B 撞牠';
-    banner(`第 ${L.n + 1} 關`, s);
+    const s = L.kind === 'feed' ? `× ${L.goal}　　按 A 咬` : L.kind === 'treasure' ? `× ${L.goal}　　寶箱咬 3 下・木箱按 B` : '咬觸手，再按 B 撞牠';
+    banner(`第 ${L.n + 1} 關`, s, L.kind === 'feed' ? 'fish' : L.kind === 'treasure' ? 'shard' : 'boss');
   } else if (G.phase === 'reward') {
     const i = save.patches - 1;
     g.fillStyle = 'rgba(20,60,80,.45)'; g.fillRect(0, 0, W, H);
@@ -676,20 +711,20 @@ function draw() {
       upIcon(k, cx, cy - X(0.085) + bob, X(on ? 0.25 : 0.22));
       g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillStyle = '#37474f'; g.font = `800 ${X(0.052)}px system-ui`; g.fillText(UPS[k].zh, cx, cy + X(0.085));
-      for (let n = 0; n < 3; n++) { g.fillStyle = n <= save.ups[k] ? '#ffb300' : 'rgba(55,71,79,.2)'; g.font = `${X(0.04)}px system-ui`; g.fillText('★', cx + (n - 1) * X(0.05), cy + X(0.14)); }
+      for (let n = 0; n < 3; n++) { g.fillStyle = n <= save.ups[k] ? '#ffb300' : 'rgba(55,71,79,.2)'; starPath(cx + (n - 1) * X(0.05), cy + X(0.14), X(0.02)); g.fill(); }
       g.fillStyle = '#546e7a'; g.font = `${X(0.03)}px system-ui`; g.fillText(UPS[k].tip, cx, cy + X(0.195)); g.fillStyle = '#fff';
     });
     drawPlayer(); btnIcon(AR * (C.side ? 0.72 : 0.28) + 0.2, 0.8, 'A', '#2fbf8f');
   } else if (G.phase === 'party') {
     if (IMG.CH010 && VAR.CH010g) drawSideShark(AR / 2 + Math.cos(G.t * 1.6) * 0.12, 0.55 + Math.sin(G.t * 2.4) * 0.05, 0.58, 12, -1);
     else drawShark(AR / 2 + Math.cos(G.t * 2) * 0.3, 0.5 + Math.sin(G.t * 2) * 0.16, 0.4, { filled: 12, fast: true });
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `800 ${X(0.1)}px system-ui`; g.fillText('🌈 彩虹鯊魚完成！', W / 2, X(0.12));
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `800 ${X(0.1)}px system-ui`; g.textBaseline = 'middle'; g.fillText('彩虹鯊魚完成！', W / 2, X(0.12)); for (let i = 0; i < 6; i++) { const sd = i < 3 ? -1 : 1, j = i % 3; glyph(j === 1 ? 'spark' : 'star', W / 2 + sd * X(0.42 + j * 0.09), X(0.12 + Math.sin(G.t * 3 + i) * 0.02), X(0.07 - j * 0.012), G.t * (i % 2 ? 1 : -1)); }
   }
-  if (G.lostT > 1.5) { g.fillStyle = 'rgba(20,60,80,.7)'; g.fillRect(0, X(0.44), W, X(0.12)); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `${X(0.05)}px system-ui`; g.fillText('🙋 找不到你，站到鏡頭前面', W / 2, X(0.5)); }
+  if (G.lostT > 1.5) { g.fillStyle = 'rgba(20,60,80,.7)'; g.fillRect(0, X(0.44), W, X(0.12)); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `${X(0.05)}px system-ui`; g.textBaseline = 'middle'; g.fillText('找不到你，站到鏡頭前面', W / 2 + X(0.04), X(0.5)); glyph('person', W / 2 - X(0.33), X(0.5), X(0.09)); }
   if (G.pauseUntil) {
     g.fillStyle = 'rgba(0,0,0,.72)'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `800 ${X(0.09)}px system-ui`; g.fillText('🙅 太近了！往後退', W / 2, X(0.38));
+    g.font = `800 ${X(0.09)}px system-ui`; g.fillText('太近了！往後退', W / 2 + X(0.06), X(0.38)); glyph('stop', W / 2 - X(0.36), X(0.38), X(0.11));
     g.font = `800 ${X(0.22)}px system-ui`; g.fillStyle = '#ff8a80'; g.fillText(Math.ceil(G.pauseUntil - G.t), W / 2, X(0.62));
   }
 }
@@ -710,6 +745,8 @@ function begin(mode) {
   startLevel();
 }
 $('btnTouch').onclick = () => { initAudio(); begin('touch'); };
+$('btnKeys').onclick = () => { initAudio(); begin('keys'); };
+addEventListener('keydown', e => { if (G.phase === 'title' && e.code === 'Enter') { e.preventDefault(); initAudio(); begin('keys'); } });
 $('btnBody').onclick = async () => {
   initAudio();
   try { $('loading').textContent = '正在啟動鏡頭與 AI 模型…（第一次會久一點）'; await KI.startCamera($('cam')); $('cam').style.display = 'block'; begin('body'); }
@@ -717,7 +754,7 @@ $('btnBody').onclick = async () => {
 };
 if (navigator.wakeLock) document.addEventListener('click', () => navigator.wakeLock.request('screen').catch(() => {}), { once: true });
 KI.startRemote();
-setInterval(() => { $('roomCode').textContent = IN.room || '····'; if (IN.btnDevice) $('room').innerHTML = '✅ 遙控器已連線'; }, 500);
+setInterval(() => { $('roomCode').textContent = IN.room || '····'; if (IN.btnDevice) $('room').innerHTML = '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#2fbf8f" stroke="#fffbe9" stroke-width="1.6"/><path d="M7 12.5l3.4 3.4L17 9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>遙控器已連線'; }, 500);
 
 for (const [id, k] of [['tA', 'A'], ['tB', 'B']]) {
   const el = $(id);
@@ -762,7 +799,7 @@ window.__G = G; window.__save = () => save; window.__draw = draw;
 
 // 截圖用：?demo=3&t=9000 → 從第 3 關開始，自動玩家先跑 9 秒
 const q = new URLSearchParams(location.search);
-if (q.get('demo')) { save.patches = clamp((+q.get('demo') || 1) - 1, 0, 11); if (q.get('ups')) { const n = clamp(+q.get('ups') || 1, 1, 3); save.ups = { mouth: n, rocket: n, magnet: n, shield: n }; } store = () => {}; begin('test'); window.__step(+q.get('t') || 5000, true); if (q.get('phase')) { G.phase = q.get('phase'); G.phaseT = 2.5; if (G.phase === 'choice') G.choice = { opts: ['mouth', 'rocket'], dwell: 1.5, side: 0 }; if (G.phase === 'reward') save.patches = Math.max(1, save.patches); } if (q.get('tent') && G.boss) { const b = biteC(); Object.assign(G.boss, { st: 'tent', t: 1, ext: 1, tx: b.x + 0.2, ty: b.y + 0.08 }); } draw(); }
+if (q.get('demo')) { save.patches = clamp((+q.get('demo') || 1) - 1, 0, 11); if (q.get('ups')) { const n = clamp(+q.get('ups') || 1, 1, 3); save.ups = { mouth: n, rocket: n, magnet: n, shield: n }; } store = () => {}; begin('test'); window.__step(+q.get('t') || 5000, true); if (q.get('phase')) { G.phase = q.get('phase'); G.phaseT = 2.5; if (G.phase === 'choice') G.choice = { opts: ['mouth', 'rocket'], dwell: 1.5, side: 0 }; if (G.phase === 'reward') save.patches = Math.max(1, save.patches); } if (q.get('tent') && G.boss) { const b = biteC(); Object.assign(G.boss, { st: 'tent', t: 1, ext: 1, tx: b.x + 0.2, ty: b.y + 0.08 }); } if (q.get('fx')) { if (q.get('fx') === 'lost') G.lostT = 3; else if (q.get('fx') === 'near') G.pauseUntil = G.t + 5; else { save.round = 2; if (G.boss) G.boss.st = 'dizzy'; ['star', 'spark', 'boom', 'dizzy', 'bubble', 'bang', 'yum', 'heart', 'crown', 'shard'].forEach((k, i) => G.parts.push({ x: AR * (0.1 + i * 0.088), y: 0.28, vx: 0, vy: 0, t: 0.2, life: 5, txt: k })); } } draw(); }
 </script>
 </body>
 </html>

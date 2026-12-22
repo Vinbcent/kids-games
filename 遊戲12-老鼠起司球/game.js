@@ -1,6 +1,6 @@
 // 滾滾起司鼠：關卡、物理、鏡頭、聲音。測試勾子在最下面（__start／__step／__state）
 import * as THREE from 'three';
-import { T, M, COL, texReady, reseed, rnd, makeSky, makePlatform, makeFence, makeLamp, makeBlock, makeSign, makeGate, makeHurdle, makeWedge, makeWheel, wedgeGeo, makeArrow, makePad, makeBunting, makeBalloons, makeTower, TOWER_H, makeCarpet, makeArch, at, WR, WW } from './world.js?v=4';
+import { T, M, COL, texReady, reseed, rnd, makeSky, makePlatform, makeFence, makeLamp, makeBlock, makeSign, makeGate, makeHurdle, makeWedge, makeWheel, wedgeGeo, makeArrow, makePad, makeWalk, makeBoost, makeBunting, makeBalloons, makeTower, TOWER_H, makeCarpet, makeArch, at, WR, WW } from './world.js?v=5';
 import { makeMouse } from './mouse.js?v=4';
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 const KI = window.KidInput, IN = KI.state;
@@ -22,7 +22,7 @@ const sun = new THREE.DirectionalLight(0xffd2a0, 3.3); sun.castShadow = true; su
 Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 70 }); scene.add(sun, sun.target);
 let sunDir = new THREE.Vector3();
 let pr = Math.min(devicePixelRatio || 1, 1.75);
-function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 0.9 ? 62 : 50; camera.updateProjectionMatrix(); }
+let baseFov = 50; function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = baseFov = camera.aspect < 0.9 ? 62 : 50; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 /* ===================== 主角 ===================== */
@@ -38,7 +38,14 @@ function drawGauge(k) {
 }
 // 路線分成好幾段，每段有自己的方向；遊戲邏輯只看「這一段的 x／前進距離 d」，畫面再轉成世界座標
 const tmpV = new THREE.Vector3();
-function toWorld(x, y, d, o) { const S = LV.secs[G.sec] || { x: 0, z: 0, h: 0 }, c = Math.cos(S.h), n = Math.sin(S.h); return o.set(S.x + x * c - d * n, y, S.z - x * n - d * c); }
+// 段落可以有弧度：segs 每筆＝從 d0 開始的直線（k=0）或圓弧（k=每單位轉幾弧度，正右負左）；x／d 永遠是「沿著路」的座標
+const NOSEC = { x: 0, z: 0, h: 0, segs: [{ d0: 0, k: 0, X: 0, D: 0, th: 0 }] }, bo = { X: 0, D: 0, th: 0, k: 0 };
+function bend(S, x, d) {
+  let q = S.segs[0]; for (const e of S.segs) if (e.d0 <= d) q = e; const s = d - q.d0, th = bo.th = q.th + q.k * s, c = Math.cos(th), n = Math.sin(th); bo.k = q.k;
+  if (q.k) { bo.X = q.X + (Math.cos(q.th) - c) / q.k + x * c; bo.D = q.D + (n - Math.sin(q.th)) / q.k - x * n; } else { bo.X = q.X + s * n + x * c; bo.D = q.D + s * c - x * n; } return bo;
+}
+const headAt = d => { const S = LV.secs[G.sec] || NOSEC; return S.h - bend(S, 0, d).th; };
+function toWorld(x, y, d, o) { const S = LV.secs[G.sec] || NOSEC, b = bend(S, x, d), c = Math.cos(S.h), n = Math.sin(S.h); return o.set(S.x + b.X * c - b.D * n, y, S.z - b.X * n - b.D * c); }
 // 碎屑
 const BITS = 130, bitM = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1), new THREE.MeshStandardMaterial({ roughness: 0.9 }), BITS), bits = Array.from({ length: BITS }, () => ({ t: 9, life: 1, p: new THREE.Vector3(), v: new THREE.Vector3(), s: 0 })), mtx = new THREE.Matrix4(), col = new THREE.Color();
 bitM.frustumCulled = false; scene.add(bitM); let bitI = 0;
@@ -46,14 +53,14 @@ function burst(x, y, z, n, c, sp = 1.6, s = 0.035, life = 0.7) { toWorld(x, y, -
 
 /* ===================== 聲音（running 才排音、切背景靜音、發聲上限） ===================== */
 let AC = null, MASTER = null, roll = null; const VO = {}, recent = []; let voSrc = null, voUntil = 0, voPrio = 0;
-const LINES = { start: "Hop on the cheese! Let's roll!", jump: 'Squat down low... and jump up!', nice1: 'Nice jump!', nice2: 'Wheee!', nice3: 'Super hop!', tip1: 'Whoa, whoa, whoa... Splat!', tip2: 'Oopsie! Up we go!', fall1: 'Aaaah! Into the clouds!', fall2: 'Bye bye, cheese! Try again!', narrow: 'Careful... skinny bridge!', blocks: 'Watch out for the blocks!', win: 'You did it! Cheese party!', next: 'Next course! Ready? Roll!', close: 'Too close! Take a big step back!' };
+const LINES = { walk: 'Follow the curvy boardwalk!', boost: 'Zoom! Super speed!', start: "Hop on the cheese! Let's roll!", jump: 'Squat down low... and jump up!', nice1: 'Nice jump!', nice2: 'Wheee!', nice3: 'Super hop!', tip1: 'Whoa, whoa, whoa... Splat!', tip2: 'Oopsie! Up we go!', fall1: 'Aaaah! Into the clouds!', fall2: 'Bye bye, cheese! Try again!', narrow: 'Careful... skinny bridge!', blocks: 'Watch out for the blocks!', win: 'You did it! Cheese party!', next: 'Next course! Ready? Roll!', close: 'Too close! Take a big step back!' };
 function initAudio() {
   if (AC) { AC.resume(); return; }
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
   MASTER = AC.createGain(); MASTER.gain.value = 0.6; MASTER.connect(AC.destination); AC.resume();
   const b = AC.createBuffer(1, AC.sampleRate, AC.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { l = l * 0.96 + (R() * 2 - 1) * 0.04; d[i] = l * 6; }
   const s = AC.createBufferSource(); s.buffer = b; s.loop = true; const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 240; const g = AC.createGain(); g.gain.value = 0; s.connect(f); f.connect(g); g.connect(MASTER); s.start(); roll = { g, f, s };
-  for (const id in LINES) fetch(`snd/${id}.mp3?v=2`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(a => AC.decodeAudioData(a)).then(a => VO[id] = a).catch(() => {});
+  for (const id in LINES) fetch(`snd/${id}.mp3?v=3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(a => AC.decodeAudioData(a)).then(a => VO[id] = a).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { const h = document.visibilityState === 'hidden'; if (MASTER) MASTER.gain.value = h ? 0 : 0.6; if (h) { stopVo(); try { speechSynthesis.cancel(); } catch (e) {} } else if (AC) AC.resume(); });
 addEventListener('pointerdown', () => { if (AC) AC.resume(); });
@@ -61,7 +68,7 @@ function tone(f0, f1, dur, type = 'sine', vol = 0.2, delay = 0) {
   if (!AC || AC.state !== 'running') return; const n = AC.currentTime; while (recent.length && n - recent[0] > 1) recent.shift(); if (recent.length > 12) return; recent.push(n);
   const t = n + delay, o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g); g.connect(MASTER); o.start(t); o.stop(t + dur + 0.02);
 }
-const SFX = { pad: () => { tone(180, 900, 0.35, 'sine', 0.3); tone(360, 1500, 0.3, 'triangle', 0.12, 0.05); }, jump: () => tone(260, 720, 0.22, 'triangle', 0.25), land: () => { tone(130, 55, 0.16, 'triangle', 0.4); tone(420, 160, 0.05, 'square', 0.05); }, eat: () => { tone(660, 990, 0.08, 'triangle', 0.2); tone(990, 1320, 0.1, 'triangle', 0.15, 0.07); },
+const SFX = { boost: () => { tone(160, 1100, 0.5, 'sawtooth', 0.07); tone(300, 1700, 0.45, 'triangle', 0.18, 0.04); tone(880, 1760, 0.18, 'triangle', 0.14, 0.4); }, pad: () => { tone(180, 900, 0.35, 'sine', 0.3); tone(360, 1500, 0.3, 'triangle', 0.12, 0.05); }, jump: () => tone(260, 720, 0.22, 'triangle', 0.25), land: () => { tone(130, 55, 0.16, 'triangle', 0.4); tone(420, 160, 0.05, 'square', 0.05); }, eat: () => { tone(660, 990, 0.08, 'triangle', 0.2); tone(990, 1320, 0.1, 'triangle', 0.15, 0.07); },
   tip: () => { for (let i = 0; i < 4; i++) tone(300 + i * 70, 240, 0.1, 'sine', 0.16, i * 0.09); tone(110, 45, 0.25, 'triangle', 0.45, 0.42); }, up: () => tone(220, 560, 0.3, 'sine', 0.2), fall: () => tone(900, 130, 1.1, 'sine', 0.18), bonk: () => { tone(190, 80, 0.14, 'square', 0.14); tone(700, 500, 0.06, 'triangle', 0.15); }, win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.25, 'triangle', 0.22, i * 0.12)), alarm: () => { tone(880, 880, 0.2, 'square', 0.12); tone(660, 660, 0.2, 'square', 0.12, 0.25); } };
 function stopVo() { if (voSrc) { try { voSrc.stop(); } catch (e) {} voSrc = null; } }
 function say(id, prio = 1) {
@@ -74,15 +81,19 @@ let capT = 0; function caption(s, sec = 1.6) { $('cap').textContent = s; $('cap'
 
 /* ===================== 關卡 ===================== */
 // 每塊平台：x 中心、d0~d1 前後範圍、w 寬、y 高度；span＝身體左右走動對應的寬度；cx＝身體站中間時的位置
-const LV = { plats: [], obs: [], cheese: [], pads: [], secs: [], root: null, goal: null, party: null, n: 0 };
+const LV = { plats: [], obs: [], cheese: [], pads: [], boosts: [], secs: [], root: null, goal: null, party: null, n: 0 };
 const friends = [0x1f6db0, 0xe8a90c, 0x5a9a58, 0xe07a2c].map(c => { const m = makeMouse(c); m.root.scale.setScalar(0.95); return m; });
+const NL = 4;
 function buildLevel(n) {
   if (LV.root) { scene.remove(LV.root); LV.root.traverse(o => { if (o.geometry && o.isMesh && o.userData.own) o.geometry.dispose(); }); }
-  const root = LV.root = new THREE.Group(); scene.add(root); Object.assign(LV, { plats: [], obs: [], cheese: [], pads: [], secs: [], n }); reseed(11 + n * 97); G.sec = 0;
+  const root = LV.root = new THREE.Group(); scene.add(root); Object.assign(LV, { plats: [], obs: [], cheese: [], pads: [], boosts: [], secs: [], n }); reseed(11 + n * 97); G.sec = 0;
   let d = -4, sec = null, si = -1;
-  const section = (x, z, h) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = h; root.add(g); sec = { g, x, z, h }; LV.secs.push(sec); si++; };
+  const section = (x, z, h) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = h; root.add(g); sec = { g, x, z, h, segs: [{ d0: 0, k: 0, X: 0, D: 0, th: 0 }], fr: {} }; LV.secs.push(sec); si++; };
   section(0, 0, 0);
-  const put = (o, x, y, dd) => { sec.g.add(at(o, x, y, -dd)); return o; };
+  // 路上某一點的座標框：直路就是整段本身，彎道則跟著切線轉
+  const frame = dd => { const S = sec, b = bend(S, 0, dd), th = b.th; if (S.segs.length === 1) return S.g; const key = b.k ? 'c' + dd.toFixed(2) : 's' + th.toFixed(3) + S.segs.findLastIndex(e => e.d0 <= dd); if (S.fr[key]) return S.fr[key];
+    const g = S.fr[key] = new THREE.Group(); g.rotation.y = -th; g.position.set(b.X - dd * Math.sin(th), 0, -(b.D - dd * Math.cos(th))); S.g.add(g); return g; };
+  const put = (o, x, y, dd) => { frame(dd).add(at(o, x, y, -dd)); return o; };
   const plat = (gap, w, l, o = {}) => {
     d += gap; const p = Object.assign({ x: 0, y: 0, w, l, bar: 'yellow', span: Math.min(8, w), cx: 0, pitch: 0, sec: si }, o, { d0: d, d1: d + l }); d += l;
     p.o = makePlatform({ w, l, bar: p.bar, narrow: p.narrow }); p.o.traverse(m => m.userData.own = true); p.x0 = p.x; put(p.o, p.x, p.y, (p.d0 + p.d1) / 2); LV.plats.push(p); return p;
@@ -92,17 +103,24 @@ function buildLevel(n) {
   const block = (x, y, dd, solid = true, rot = 0) => { const o = makeBlock(); o.rotation.y = rot; put(o, x, y + 0.575, dd); if (solid) LV.obs.push({ kind: 'block', o, x, y, d: dd, hw: 0.6, hd: 0.6, h: 1.15, sec: si }); return o; };
   const hurdle = (p, dd, w) => { const o = put(makeHurdle(w), p.x, p.y, dd); LV.obs.push({ kind: 'hurdle', o, x: p.x, y: p.y, d: dd, hw: w / 2, hd: 0.12, h: 0.72, sec: si }); };
   const lampAt = (x, y, dd) => put(makeLamp(), x, y, dd);
-  const fence = (x0, d0, x1, d1, y) => { const f = makeFence(x0, -d0, x1, -d1); sec.g.add(f); f.position.y = y; };
+  const fence = (x0, d0, x1, d1, y) => { const f = makeFence(x0, -d0, x1, -d1); frame(d0).add(f); f.position.y = y; };
   const signUnder = (x, y, dd) => put(makeSign(2), x, y - 1.35, dd);
   const deck = (x, y, dd, w, l, bar) => { const o = makePlatform({ w, l, bar }); o.traverse(m => m.userData.own = true); put(o, x, y, dd); return o; };
   // 彈跳床：滾上去就空翻彈到高處
   const pad = p => { const w = p.w - 0.5, o = put(makePad(w), p.x, p.y, p.d1 - 1.35); LV.pads.push({ o, x: p.x, y: p.y, d: p.d1 - 1.35, hw: w / 2, sec: si, t: 9 }); };
+  // 弧形木棧道：parts＝[長度, 轉幾度(正右負左)]…，一片片橫板沿著弧線鋪，兩邊有繩欄不會掉下去
+  const walk = (gap, w, parts, o = {}) => {
+    d += gap; const d0 = d, S = sec; for (const [len, deg] of parts) { const b = bend(S, 0, d), k = deg * Math.PI / 180 / len; S.segs.push({ d0: d, k, X: b.X, D: b.D, th: b.th }); d += len; } { const b = bend(S, 0, d - 1e-6); S.segs.push({ d0: d, k: 0, X: b.X, D: b.D, th: b.th }); }
+    const p = Object.assign({ x: 0, x0: 0, y: 0, w, l: d - d0, bar: 'yellow', span: w - 1.4, cx: 0, pitch: 0.3, sec: si, rail: true }, o, { d0, d1: d }); p.o = makeWalk(w, d0, d, (x, q) => bend(S, x, q)); p.o.traverse(m => m.userData.own = true); p.o.position.y = p.y; S.g.add(p.o); LV.plats.push(p); return p;
+  };
+  // 加速帶：踩上去就衝
+  const boost = (p, dd, l = 5) => { const o = put(makeBoost(p.w - 1.6, l), p.x, p.y, dd); LV.boosts.push({ o, x: p.x, d: dd, hw: (p.w - 1.6) / 2, hd: l / 2, sec: si, t: 9 }); };
   // 轉角廣場：走到中央整段路轉 90 度（turn 1 右、-1 左）
   const corner = (gap, w, turn, o = {}) => {
     const p = plat(gap, w, w, Object.assign({ corner: turn }, o)), dc = (p.d0 + p.d1) / 2, e = w / 2 - 0.25;
     fence(-e, p.d1 - 0.25, e, p.d1 - 0.25, p.y); fence(-turn * e, p.d0 + 0.3, -turn * e, p.d1 - 0.25, p.y); lampAt(-e, p.y, p.d1 - 0.3); lampAt(e, p.y, p.d1 - 0.3); put(makeArrow(turn), 0, p.y, p.d1 - 0.9);
     wedge(0, p.y, dc - 2.6); wedge(turn * 0.8, p.y, dc + 0.4); wedge(turn * 3, p.y, dc + 1.2);
-    const S = sec, c = Math.cos(S.h), s = Math.sin(S.h); section(S.x + p.x * c - dc * s, S.z - p.x * s - dc * c, S.h - turn * Math.PI / 2);
+    const S = sec, c = Math.cos(S.h), s = Math.sin(S.h), { X, D, th } = bend(S, p.x, dc); section(S.x + X * c - D * s, S.z - X * s - D * c, S.h - th - turn * Math.PI / 2);
     LV.plats.push({ x: 0, y: p.y, w, l: w, span: 8, cx: 0, pitch: 0, sec: si, d0: -w / 2, d1: w / 2, bar: p.bar, twin: true, o: p.o, x0: 0 }); d = w / 2; return p;
   };
   // 終點：起司派對廣場
@@ -111,13 +129,13 @@ function buildLevel(n) {
     put(makeArch(7.4, 4), 0, y, p.d0 + 4.5); put(makeCarpet(3.2, td - 3 - p.d0 - 0.6), 0, y, (p.d0 + 0.6 + td - 3) / 2); put(makeTower(), 0, y, td);
     fence(-e, p.d1 - 0.25, e, p.d1 - 0.25, y); for (const s of [-1, 1]) {
       fence(s * e, p.d0 + 0.4, s * e, p.d1 - 0.25, y); const L = [p.d0 + 0.6, p.d0 + 9, td, p.d1 - 0.4]; for (const q of L) lampAt(s * (e - 0.05), y, q);
-      for (let i = 0; i < 3; i++) { const f = makeBunting(s * e, y + 2.6, -L[i], s * e, y + 2.6, -L[i + 1], 0.6); sec.g.add(f); }
-      sec.g.add(makeBunting(s * e, y + 2.7, -td, s * 1.6, y + 4.4, -(td + 2.2), 0.5));
+      for (let i = 0; i < 3; i++) { const f = makeBunting(s * e, y + 2.6, -L[i], s * e, y + 2.6, -L[i + 1], 0.6); frame(td).add(f); }
+      frame(td).add(makeBunting(s * e, y + 2.7, -td, s * 1.6, y + 4.4, -(td + 2.2), 0.5));
       for (const q of [p.d0 + 2.4, td - 5, td + 4.5]) { const b = put(makeBalloons(5), s * (e - 1.3), y, q); P.bl.push(b); }
       put(makeWedge(4.2), s * 5.9, y + 1.15, td + 3.4).rotation.y = s * 0.7; block(s * 6.6, y, td - 2.6, false, s * 0.3); block(s * 5.2, y, td - 1.2, false, -s * 0.2);
       const cn = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.28, 1.1, 16), M.bluep); cn.castShadow = true; cn.rotation.z = -s * 0.35; put(cn, s * 4, y + 0.55, td - 4.4); P.cannons.push([s * 4, td - 4.4]); for (let i = 0; i < 3; i++) wedge(s * 0.0 + s * 2.6, y, p.d0 + 7 + i * 2);
     }
-    friends.forEach((m, i) => { const s = i % 2 ? 1 : -1, x = i < 2 ? s * 5.2 : s * 6.6, q = i < 2 ? td - 1.2 : td - 2.6; sec.g.add(m.root); m.root.position.set(x, y + 1.15, -q); m.root.rotation.y = Math.PI - s * 0.45; P.pals.push({ m, y: y + 1.15, t: i * 1.7 }); });
+    friends.forEach((m, i) => { const s = i % 2 ? 1 : -1, x = i < 2 ? s * 5.2 : s * 6.6, q = i < 2 ? td - 1.2 : td - 2.6; frame(td).add(m.root); m.root.position.set(x, y + 1.15, -q); m.root.rotation.y = Math.PI - s * 0.45; P.pals.push({ m, y: y + 1.15, t: i * 1.7 }); });
     LV.goal = { d: td - 5.4, x: 0, y, sec: si, td };
   };
 
@@ -154,6 +172,16 @@ function buildLevel(n) {
     corner(0, 12, -1, { bar: 'yellow', y });
     p = plat(2.4, 8, 7, { bar: 'red', y: y + 0.6 }); arc(0, 0, y, y + 0.6, p.d0 - 2.2, p.d0 - 0.1, 0.7);
     finale(2.6, { bar: 'yellow', y: y + 0.6 });
+  } else if (n === 3) {                                      // 弧形木棧道：右彎→直線中央加速帶→左大彎→跳→迴旋彎→派對
+    sun.userData = { dir: [-0.62, 0.66, 0.42] };
+    plat(0, 10, 11, { bar: 'yellow' });
+    p = walk(0, 6, [[4, 0], [22, 90], [17, 0], [27, -100], [6, 0]], { say: 'walk' }); const a = p.d0;
+    for (let i = 0; i < 5; i++) wedge(Math.sin(i * 0.9) * 1.5, 0, a + 7 + i * 3.8);
+    boost(p, a + 33.5); for (let i = 0; i < 9; i++) wedge(Math.sin(i * 0.5) * 1.3, 0, a + 41 + i * 3);
+    deck(-13, -1.5, a + 34, 10, 10, 'red'); for (let i = 0; i < 3; i++) block(-10 - i * 1.4, -1.5, a + 31, false);
+    p = plat(2.6, 9, 9, { bar: 'blue', y: 0.5 }); arc(0, 0, 0, 0.5, p.d0 - 2.3, p.d0 - 0.1, 0.7); lampAt(-4.1, 0.5, p.d0 + 0.5); lampAt(4.1, 0.5, p.d0 + 0.5);
+    p = walk(0, 5.4, [[2, 0], [36, 150], [5, 0]], { y: 0.5 }); for (let i = 0; i < 8; i++) wedge(Math.sin(i * 0.8) * 1.3, 0.5, p.d0 + 5 + i * 4);
+    finale(2.6, { bar: 'blue', y: 1 });
   } else {                                                    // 積木＋矮欄→右轉→漂浮平台＋兩段彈跳→再右轉→高空交錯→左轉
     sun.userData = { dir: [-0.85, 0.62, 0.20] };
     plat(0, 10, 13, { bar: 'red' });
@@ -182,9 +210,9 @@ const store = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } 
 const G = { sec: 0, flip: 0, phase: 'title', mode: 'touch', t: 0, x: 0, y: 0, d: 0, v: 0, vy: 0, yaw: 0, lean: 0, leanV: 0, spin: 0, ground: true, crouch: 0, squash: 0, charge: -1, auto: 0, coyote: 0, air: 0, airT: 0, st: 'roll', stT: 0, side: 1, hard: 0, flail: 0, cp: null, plat: null, level: 0, step: 0, waitT: 0, pauseUntil: 0, close: 0, lost: 0, touchStick: 0, touchJump: false, inv: 0, got: 0, gaugeT: 0, turn: 0, said: {}, bodyTx: null, falls: 0 };
 const NARROW_IN = 0.24;
 function groundAt(x, d) { let best = null; for (const p of LV.plats) { if (p.sec !== G.sec) continue; const m = p.narrow ? NARROW_IN : 0.12; if (Math.abs(x - p.x) < p.w / 2 + m && d > p.d0 - 0.25 && d < p.d1 + 0.25 && (!best || p.y > best.y)) best = p; } return best; }
-function placeAt(p) { G.sec = p.sec; Object.assign(G, { flip: 0, x: p.x, y: p.y, d: Math.min(p.d0 + 2.2, (p.d0 + p.d1) / 2), v: 0, vy: 0, yaw: 0, lean: 0, leanV: 0, ground: true, crouch: 0, charge: -1, air: 0, airT: 0, st: 'roll', stT: 0, flail: 0, plat: p, hard: 0, inv: 1.2, waitT: 0, turn: 0, bodyTx: null }); if (p === LV.plats[0]) G.d = 0; camInit = true; }
-function startLevel(n, drop) { G.level = n; buildLevel(n % 3); G.cp = LV.plats[0]; G.said = {}; G.falls = 0; placeAt(G.cp); G.phase = 'play'; G.stT = 0; hopT = -1; if (drop) { G.y = 7; G.vy = -2; G.ground = false; G.air = G.crouch = 1; } caption('第 ' + (n + 1) + ' 關'); }
-const baseV = () => 4.3 + Math.min(1.4, (G.level % 3) * 0.35 + save.round * 0.3);
+function placeAt(p) { G.boost = 0; G.sec = p.sec; Object.assign(G, { flip: 0, x: p.x, y: p.y, d: p.rail ? p.d1 - 9 : Math.min(p.d0 + 2.2, (p.d0 + p.d1) / 2), v: 0, vy: 0, yaw: 0, lean: 0, leanV: 0, ground: true, crouch: 0, charge: -1, air: 0, airT: 0, st: 'roll', stT: 0, flail: 0, plat: p, hard: 0, inv: 1.2, waitT: 0, turn: 0, bodyTx: null }); if (p === LV.plats[0]) G.d = 0; camInit = true; }
+function startLevel(n, drop) { G.level = n; buildLevel(n % NL); G.cp = LV.plats[0]; G.said = {}; G.falls = 0; placeAt(G.cp); G.phase = 'play'; G.stT = 0; hopT = -1; if (drop) { G.y = 7; G.vy = -2; G.ground = false; G.air = G.crouch = 1; } caption('第 ' + (n + 1) + ' 關'); }
+const baseV = () => 4.3 + Math.min(1.4, [0, 1, 2, 1][G.level % NL] * 0.35 + save.round * 0.3);
 const bodyMode = () => G.mode === 'body' && IN.bodyX != null && !IN.stick;
 
 function tip(side, bonk) { if (G.st !== 'roll' || G.inv > 0) return; G.st = 'tip'; G.stT = 0; G.side = side || (R() < 0.5 ? -1 : 1); G.charge = -1; G.auto = 0; SFX.tip(); say(bonk ? 'tip2' : 'tip1', 2); }
@@ -195,6 +223,7 @@ function update(dt) {
   for (const p of LV.plats) if (p.move) { const nx = p.x0 + Math.sin(now * 0.75) * p.move; if (G.plat === p && G.ground && G.st !== 'fall') G.x += nx - p.x; p.x = nx; p.o.position.x = nx; }
   for (const c of LV.cheese) if (!c.gone) { c.o.rotation.y = now * 1.6 + c.t; c.o.position.y = c.y + Math.sin(now * 2 + c.t) * 0.07; } else if (c.o.visible) { c.g += dt * 5; c.o.scale.setScalar(Math.max(0.01, 1.15 * (1 - c.g))); c.o.position.lerp(tmpV.set(G.x, G.y + 1.5, -G.d), 0.2); if (c.g >= 1) c.o.visible = false; }
   for (const q of LV.pads) { q.t += dt; q.o.userData.top.position.y = Math.sin(Math.min(q.t, 1) * 26) * 0.16 * Math.exp(-q.t * 5); }
+  for (const q of LV.boosts) { q.t += dt; q.o.userData.m.emissiveIntensity = 0.32 + 0.14 * Math.sin(now * 4) + 0.7 * Math.exp(-q.t * 2); q.o.userData.tex.offset.y = -(now * 0.55) % 1; }
   updateParty(dt);
   for (const o of LV.obs) if (o.fly) { o.fly += dt; const m = o.o; m.position.x += o.vx * dt; m.position.y += (o.vy -= 14 * dt) * dt; m.position.z -= o.vd * dt; m.rotation.x -= dt * 5; m.rotation.z += dt * 3 * o.vx; if (o.fly > 3) { m.visible = false; } }
   if (G.phase === 'title') { G.crouch = 0; KI.consume(); return; }
@@ -236,6 +265,7 @@ function update(dt) {
   const want = G.lost > 1.5 ? 0 : baseV() * (IN.stickY > 0.3 ? 1.25 : IN.stickY < -0.3 && !bodyMode() ? 0 : 1); let tv = want;
   const ahead = groundAt(G.x, G.d + 1.0) , near = G.ground && !groundAt(G.x, G.d + 2.2), assist = G.level === 0 || G.falls >= 2;   // 第一關（或連掉兩次後）會自己停在邊邊等
   // 蹲著＝煞車慢慢滾，到邊緣會停下來等他站起來；身體操控的邊緣減速區也比較長
+  if (G.boost > 0) { G.boost -= dt; if (G.ground && G.lost <= 1.5) { tv = Math.max(tv, 8.4 * clamp(G.boost / 0.5, 0.55, 1)); G.v += (tv - G.v) * ease(dt, 5); } if (R() < dt * 26) burst(G.x + (R() - 0.5) * 0.7, G.y + 0.12, -(G.d - 0.6), 1, [0xf5b61e, 0xf0e8de, 0xe07a2c], 1.5, 0.05, 0.6); }
   if (sq && G.ground) tv *= 0.5;
   if (G.ground && (near || (G.mode === 'body' && !groundAt(G.x, G.d + 3.6)))) tv *= G.mode === 'body' ? 0.6 : 0.7; if (G.ground && !ahead && (sq || (assist && G.charge < 0))) { tv = 0; G.v = Math.min(G.v, 1.2); if (!groundAt(G.x, G.d + 0.35)) G.v = 0; }
   G.waitT = G.ground && tv === 0 && G.lost <= 1.5 && G.inv <= 0 && G.charge < 0 ? G.waitT + dt : 0; if (G.waitT > 1.2) { G.waitT = -4; say('jump', 1); caption(G.mode === 'body' && !IN.btnDevice ? '蹲下去…站起來跳！' : '跳！', 1.8); }
@@ -246,11 +276,13 @@ function update(dt) {
   }
   const turning = Math.abs(G.yaw) > 0.8; if (turning) G.v = Math.min(G.v, 3.6);
   const yt = steer * (G.ground ? 0.72 : 0.5) * (G.v < 2 ? 1.2 : 1); G.yaw += (yt - G.yaw) * ease(dt, turning ? 2.6 : 4.5);
-  const lt = steer * 0.36 + (turning ? -Math.sign(G.yaw) * 0.3 : 0) + Math.sin(now * 2.3) * 0.035 * (1 + (G.v < 0.8 ? 1.4 : 0)); G.leanV += ((lt - G.lean) * 55 - G.leanV * 8) * dt; G.lean += G.leanV * dt;
-  const px = G.x; G.x += Math.sin(G.yaw) * Math.max(G.v, 1.2 * Math.abs(steer)) * dt; let nd = G.d + Math.cos(G.yaw) * G.v * dt; G.spin += G.v * dt / WR; G.step += G.v * dt * 2.6;
+  const lt = steer * 0.36 + (turning ? -Math.sign(G.yaw) * 0.3 : 0) + clamp(curveK() * G.v * G.v * 0.13, -0.3, 0.3) + Math.sin(now * 2.3) * 0.035 * (1 + (G.v < 0.8 ? 1.4 : 0)); G.leanV += ((lt - G.lean) * 55 - G.leanV * 8) * dt; G.lean += G.leanV * dt;
+  const px = G.x; G.x += Math.sin(G.yaw) * Math.max(G.v, 1.2 * Math.abs(steer)) * dt; if (G.ground && G.plat && G.plat.rail) { G.x -= curveK() * G.v * G.v * 0.16 * dt; const m = G.plat.w / 2 - 0.85; if (Math.abs(G.x - G.plat.x) > m) { const sd = Math.sign(G.x - G.plat.x); G.x = G.plat.x + sd * m; if (G.yaw * sd > 0) G.yaw *= 1 - ease(dt, 9); } }   // 彎道會輕輕往外甩，繩欄擋住
+  let nd = G.d + Math.cos(G.yaw) * G.v * dt; G.spin += G.v * dt / WR; G.step += G.v * dt * 2.6;
   // 搖桿打到底太久＝失去平衡（影片裡那一摔）；身體操控不會這樣，只有撞到東西才翻
   G.hard = Math.abs(IN.stick || G.touchStick) > 0.92 && G.ground && G.v > 3 ? G.hard + dt : 0; if (G.hard > 1.5) { G.hard = 0; tip(Math.sign(steer)); return; }
 
+  for (const q of LV.boosts) if (q.sec === G.sec && G.ground && Math.abs(G.x - q.x) < q.hw + 0.3 && Math.abs(nd - q.d) < q.hd) { if (q.t > 2) { SFX.boost(); say('boost', 3); caption('衝啊！', 1.2); burst(G.x, G.y + 0.2, -G.d, 16, CONF, 3, 0.06, 0.9); q.t = 0; } G.boost = 2.6; }
   for (const q of LV.pads) if (q.sec === G.sec && G.ground && Math.abs(G.x - q.x) < q.hw && Math.abs(nd - q.d) < 0.7) {
     q.t = 0; jump(0.5); G.vy = 10.3; G.v = 5.2; G.flip = 0.001; SFX.pad(); say('nice2', 2); break;
   }
@@ -286,8 +318,9 @@ function update(dt) {
   const low = !G.ground || G.charge >= 0 || G.auto > 0 || G.landT > 0; G.crouch += ((low ? 1 : 0) - G.crouch) * ease(dt, low ? 18 : 9); G.air += ((G.ground ? 0 : 1) - G.air) * ease(dt, G.ground ? 7 : 11); G.squash *= 1 - ease(dt, 9);
 
   for (const c of LV.cheese) if (c.sec === G.sec && !c.gone && Math.abs(c.x - G.x) < 1.15 && Math.abs(c.d - G.d) < 0.95 && c.y - G.y < 3.3 && c.y - G.y > -0.6) { c.gone = true; c.g = 0; save.cheese++; G.got++; $('cnt').textContent = save.cheese; SFX.eat(); burst(c.x, c.y, -c.d, 5, 0xf5b61e, 1.5, 0.04); }
-  if (G.sec === LV.goal.sec && G.d > LV.goal.d && G.ground) { hopT = 0; hop0 = { x: G.x, d: G.d }; G.phase = 'win'; G.stT = 0; SFX.jump(); save.level = (G.level + 1) % 3; if (save.level === 0) save.round++; store(); }
+  if (G.sec === LV.goal.sec && G.d > LV.goal.d && G.ground) { hopT = 0; hop0 = { x: G.x, d: G.d }; G.phase = 'win'; G.stT = 0; SFX.jump(); save.level = (G.level + 1) % NL; if (save.level === 0) save.round++; store(); }
 }
+const curveK = () => bend(LV.secs[G.sec] || NOSEC, 0, G.d).k;
 function setPlat(p) { if (G.plat !== p) { G.plat = p; if (p.say && !G.said[p.say]) { G.said[p.say] = 1; say(p.say, 2); } } if (!p.narrow && !p.move) G.cp = p; }
 let hopT = -1, hop0 = null;
 const CONF = [0xe8b84a, 0x5b93c0, 0xc85a5a, 0x8dbb86, 0xf0e8de];
@@ -302,7 +335,7 @@ function updateWin(dt) {                                     // 過關：空翻�
     hopT = Math.min(1, hopT + dt / T); G.x = lerp(hop0.x, 0, hopT); G.d = lerp(hop0.d, P.td, hopT); G.y = lerp(P.y, top, hopT) + Math.sin(hopT * Math.PI) * 2.1; G.flip = hopT; G.air = G.crouch = 1; G.ground = false; G.spin += dt * 5;
     if (hopT >= 1) { G.y = top; G.flip = 0; G.ground = true; G.v = 0; G.squash = 1; SFX.land(); SFX.win(); say('win', 5); caption('起司派對！', 3); for (const [x, q] of P.cannons) burst(x, P.y + 1.2, -q, 26, CONF, 5.2, 0.075, 2.6); }
   } else {
-    G.squash *= 1 - ease(dt, 9); const s = G.stT; if (s < 6.2) { G.crouch *= 1 - ease(dt, 8); G.air *= 1 - ease(dt, 8); G.turn += (Math.PI + look.yaw - LV.secs[G.sec].h + Math.sin(s * 3) * 0.3 - G.turn) * ease(dt, 4); if (R() < dt * 9) burst((R() - 0.5) * 9, top + 3.2, -P.td + (R() - 0.5) * 5, 1, CONF, 0.6, 0.065, 2.4); if (s > 3.4 && !P.again) { P.again = true; for (const [x, q] of P.cannons) burst(x, P.y + 1.2, -q, 18, CONF, 5, 0.075, 2.4); SFX.eat(); } }
+    G.squash *= 1 - ease(dt, 9); const s = G.stT; if (s < 6.2) { G.crouch *= 1 - ease(dt, 8); G.air *= 1 - ease(dt, 8); G.turn += (Math.PI + look.yaw - headAt(G.d) + Math.sin(s * 3) * 0.3 - G.turn) * ease(dt, 4); if (R() < dt * 9) burst((R() - 0.5) * 9, top + 3.2, -P.td + (R() - 0.5) * 5, 1, CONF, 0.6, 0.065, 2.4); if (s > 3.4 && !P.again) { P.again = true; for (const [x, q] of P.cannons) burst(x, P.y + 1.2, -q, 18, CONF, 5, 0.075, 2.4); SFX.eat(); } }
     else { if (!P.up) { P.up = true; SFX.pad(); G.vy = 9; } G.crouch = G.air = 1; G.vy += 6 * dt; G.y += G.vy * dt; G.turn += dt * 9; G.ground = false; }
     $('fade').style.opacity = clamp((s - 6.9) / 0.5, 0, 1); if (s > 7.5) { startLevel(save.level, true); G.fadeIn = 0.5; say('next', 3); }
   }
@@ -312,13 +345,13 @@ function updateWin(dt) {                                     // 過關：空翻�
 let camInit = true; const cp = new THREE.Vector3(), look = { yaw: 0, pitch: 0.262, h: 3.15, b: 4.75 };
 function present(dt) {
   const L = G.lean, al = Math.abs(L), si = Math.sin(L), hw = WW / 2 - 0.05;
-  const H = LV.secs[G.sec].h; toWorld(G.x, G.y, G.d, hero.position); hero.rotation.y = H; flipG.rotation.x = -Math.PI * 2 * THREE.MathUtils.smoothstep(G.flip, 0, 1); yawG.rotation.y = -G.yaw;
+  const H = headAt(G.d); toWorld(G.x, G.y, G.d, hero.position); hero.rotation.y = H; flipG.rotation.x = -Math.PI * 2 * THREE.MathUtils.smoothstep(G.flip, 0, 1); yawG.rotation.y = -G.yaw;
   leanG.position.set(si * WR * (al > 1 ? 0.6 : 0.9), Math.cos(L) * WR + Math.abs(si) * hw * THREE.MathUtils.smoothstep(al, 0.1, 1.2), 0); leanG.rotation.z = -L; wheel.rotation.x = -G.spin;
   leanG.scale.set(1 + G.squash * 0.06, 1 - G.squash * 0.07, 1 + G.squash * 0.03);
   // 老鼠踩在輪子最高點；側翻時掛在輪子邊緣
   const top = WR - G.crouch * 0.05, k = THREE.MathUtils.smoothstep(al, 0.7, 1.5); mouse.root.position.set(leanG.position.x + si * (top + k * 0.10), leanG.position.y + Math.cos(L) * top - k * 0.16 - G.squash * 0.06, k * 0.12);
   mouse.root.rotation.set(0, G.turn, -L * lerp(0.30, 0.25, k));
-  mouse.pose({ crouch: G.crouch, air: G.air, step: G.step, moving: clamp(G.v / 3, 0, 1) * (G.st === 'roll' ? 1 : 0), lean: G.st === 'tip' ? G.side * 0.05 : clamp(L, -0.5, 0.5), flail: G.flail, t: G.t, dance: G.phase === 'win' && G.stT > 0.5 });
+  mouse.pose({ crouch: G.crouch, air: Math.max(G.air, clamp((G.v - 5.8) / 3, 0, 0.6)), step: G.step, moving: clamp(G.v / 3, 0, 1) * (G.st === 'roll' ? 1 : 0), lean: G.st === 'tip' ? G.side * 0.05 : clamp(L, -0.5, 0.5), flail: G.flail, t: G.t, dance: G.phase === 'win' && G.stT > 0.5 });
   // 蓄力表
   if (G.gaugeT > 0) G.gaugeT -= dt; const show = G.charge >= 0 || G.gaugeT > 0; gauge.visible = show; if (show) { if (G.charge >= 0) G.gk = G.charge; drawGauge(G.charge >= 0 ? 0.12 + G.charge * 0.88 : G.gk * G.gaugeT / 0.35); gauge.position.copy(toWorld(G.x + 1.05, G.y + 2.35, G.d, tmpV)); }
   for (let i = 0; i < BITS; i++) { const b = bits[i]; b.t += dt; if (b.t < b.life) { b.v.y -= (b.life > 1.2 ? 1.6 : 7) * dt; b.p.addScaledVector(b.v, dt); const s = b.s * Math.min(1, (b.life - b.t) * 5); mtx.makeScale(s, s, s); mtx.setPosition(b.p); } else mtx.makeScale(0, 0, 0); bitM.setMatrixAt(i, mtx); } bitM.instanceMatrix.needsUpdate = true;
@@ -326,7 +359,7 @@ function present(dt) {
   const P = G.plat || LV.plats[0], pit = P ? P.pitch : 0; let tyaw = -G.yaw * 0.32, tp = lerp(0.262, 0.47, pit), th = lerp(3.15, 4.35, pit), tb = lerp(4.9, 4.6, pit) + clamp(G.v / 5, 0, 1) * 0.35, off = 0;
   if (G.phase === 'title') { tyaw = Math.PI + 0.55; tp = 0.10; th = 2.45; tb = 4.4; off = 1.15; }
   if (G.phase === 'win') { tyaw = Math.sin(Math.max(0, G.stT - 1.2) * 0.8) * 0.42; tp = 0.2; th = 3.2; tb = 11.5; }
-  tyaw += H;
+  tyaw += G.phase === 'play' ? headAt(G.d + 2.6) : H; const fv = baseFov + 9 * (G.fovK = (G.fovK || 0) + ((G.boost > 0 ? 1 : 0) - (G.fovK || 0)) * ease(dt, 3)); if (Math.abs(camera.fov - fv) > 0.02) { camera.fov = fv; camera.updateProjectionMatrix(); }
   const e = camInit ? 1 : ease(dt, 3.2); look.yaw += (tyaw - look.yaw) * e; look.pitch += (tp - look.pitch) * e; look.h += (th - look.h) * e; look.b += (tb - look.b) * e;
   const fx = -Math.sin(look.yaw), fz = -Math.cos(look.yaw), rx = -fz, rz = fx, ty = G.phase === 'win' && LV.party ? LV.party.y + TOWER_H * 0.75 + look.h : G.st === 'fall' ? cp.y : (G.ground ? G.y : Math.max(P ? P.y : 0, lerp(P ? P.y : 0, G.y, G.flip ? 0.88 : 0.45))) + look.h;
   const hx = hero.position.x, hz = hero.position.z, ex = hx - fx * look.b - rx * off - cp.x, ez = hz - fz * look.b - rz * off - cp.z, kf = camInit ? 1 : ease(dt, 14), kr = camInit ? 1 : ease(dt, 7);
@@ -345,12 +378,14 @@ for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { touch
 function sync() { G.touchStick = 0; G.touchJump = false; for (const t of touches.values()) if (t.jump) G.touchJump = true; else G.touchStick = clamp((t.x - t.x0) / (Math.min(innerWidth, innerHeight) * 0.16), -0.9, 0.9); $('jump').classList.toggle('on', G.touchJump); }
 function begin(mode) { G.mode = mode; KI.opts.swingA = KI.opts.handsUpB = false;   // 站起來時手會亂揮，揮手與舉手不再當成跳
   $('title').style.display = 'none'; $('hud').style.display = 'flex'; $('cnt').textContent = save.cheese; $('jump').style.display = mode === 'touch' && matchMedia('(pointer:coarse)').matches ? 'flex' : 'none'; startLevel(save.level); say('start', 4); try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {} }
+function pickLevel(n) { save.level = n; store(); buildLevel(n); placeAt(LV.plats[0]); [...$('lv').children].forEach((b, i) => b.classList.toggle('on', i === n)); }
+for (let i = 0; i < NL; i++) { const b = document.createElement('button'); b.textContent = i + 1; b.setAttribute('aria-label', '第 ' + (i + 1) + ' 關'); b.onclick = () => pickLevel(i); b.classList.toggle('on', i === save.level % NL); $('lv').append(b); }
 $('btnTouch').onclick = () => { initAudio(); begin('touch'); };
 $('btnBody').onclick = async () => { initAudio(); $('btnBody').disabled = true; const iv = setInterval(() => $('loading').textContent = IN.camMsg, 200); try { await KI.startCamera($('cam')); $('cam').style.display = 'block'; begin('body'); } catch (e) { $('loading').textContent = '鏡頭打不開，請允許使用鏡頭，或改用手指玩'; } clearInterval(iv); $('btnBody').disabled = false; };
 if (!Q.has('demo')) { KI.startRemote(); setInterval(() => { if (IN.room) $('roomCode').textContent = IN.room; }, 500); }
 
 /* ===================== 主迴圈與測試勾子 ===================== */
-buildLevel(save.level % 3); placeAt(LV.plats[0]);
+buildLevel(save.level % NL); placeAt(LV.plats[0]);
 let last = 0, slow = 0, manual = Q.has('demo');
 function frame(ts) { requestAnimationFrame(frame); if (manual) return; const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts; KI.poll(ts); tick(dt); renderer.render(scene, camera);
   slow = dt > 0.03 ? slow + 1 : Math.max(0, slow - 2); if (slow > 90 && pr > 0.8) { pr *= 0.8; slow = 0; resize(); if (pr < 1.1 && sun.shadow.mapSize.x > 1024) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map.dispose(); sun.shadow.map = null; } } }   // 手機跑不動就自動降解析度

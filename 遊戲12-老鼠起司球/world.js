@@ -202,3 +202,27 @@ export function makeWheel() {
   const b = new THREE.CylinderGeometry(WR - 0.022, WR - 0.022, bw * 2 + 0.02, 72, 1, true); b.rotateZ(Math.PI / 2);
   G.add(mesh(b, new THREE.MeshStandardMaterial({ map: bandTexture(), roughness: 0.55 }))); return G;
 }
+
+/* ---------- 弧形木棧道與加速帶 ---------- */
+// map(x, d) → { X, D, th }：把「沿著路」的座標彎到實際位置；整條合併成幾個網格
+export function makeWalk(w, d0, d1, map) {
+  const G = new THREE.Group(), L = d1 - d0, planks = [], nails = [], beams = [], posts = [], caps = [], ropes = [], piles = [];
+  const warp = g => { const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const b = map(p.getX(i), -p.getZ(i)), c = Math.cos(-b.th), s = Math.sin(-b.th), nx = n.getX(i), nz = n.getZ(i); p.setXYZ(i, b.X, p.getY(i), -b.D); n.setXYZ(i, nx * c + nz * s, n.getY(i), -nx * s + nz * c); } return g; };
+  const n = Math.round(L / 0.62), pl = L / n;
+  for (let i = 0; i < n; i++) { const d = d0 + pl * (i + 0.5), over = (rnd() - 0.5) * 0.16; planks.push(warp(plankGeo(pl - 0.03, w + 0.1 + over, WOODS[rnd() * WOODS.length | 0]).rotateY(Math.PI / 2).translate(over * 0.4, -0.07 - rnd() * 0.012, -d)));
+    for (const s of [-1, 1]) nails.push(warp(new THREE.CircleGeometry(0.026, 7).rotateX(-Math.PI / 2).translate(s * (w / 2 - 0.42), 0.004, -d))); }
+  const m = Math.round(L / 1.1), bl = L / m;
+  for (let i = 0; i < m; i++) for (const x of [-w / 2 + 0.22, 0, w / 2 - 0.22]) beams.push(warp(box(0.24, 0.42, bl + 0.02, x, -0.34, -(d0 + bl * (i + 0.5)))));
+  const k = Math.round(L / 2.3), ps = L / k;                  // 繩欄＋伸進雲裡的木樁
+  for (const s of [-1, 1]) { const x = s * (w / 2 - 0.12);
+    for (let i = 0; i <= k; i++) { const b = map(x, d0 + ps * i), X = b.X, Z = -b.D; posts.push(postG.clone().translate(X, 0, Z)); caps.push(capG.clone().translate(X, 0, Z)); if (i % 2 === 0) piles.push(new THREE.CylinderGeometry(0.17, 0.2, 11, 9).translate(X, -5.6, Z));
+      if (i < k) for (const [h, sag] of [[0.88, 0.17], [0.5, 0.12]]) { const pts = []; for (let j = 0; j <= 6; j++) { const q = j / 6, e = map(x, d0 + ps * (i + q)); pts.push(new THREE.Vector3(e.X, h - sag * 4 * q * (1 - q), -e.D)); } ropes.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.032, 6)); } } }
+  G.add(mesh(mergeGeometries(planks), M.plank), mesh(mergeGeometries(nails), M.nail, false), mesh(mergeGeometries(beams), M.skirt), mesh(mergeGeometries([...posts, ...piles]), M.post), mesh(mergeGeometries(caps), M.brass), mesh(mergeGeometries(ropes), ropeM)); return G;
+}
+const ropeM = std({ color: 0xcdb48c, roughness: 0.9 });
+export function makeBoost(w, l) {                      // 藍底黃箭頭一直往前流，兩側黃邊條
+  const G = new THREE.Group(), c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#1c5f9e'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#ffc928'; g.beginPath(); g.moveTo(128, 14); g.lineTo(226, 78); g.lineTo(226, 118); g.lineTo(128, 54); g.lineTo(30, 118); g.lineTo(30, 78); g.closePath(); g.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.repeat.set(1, l / 1.5);
+  const m = std({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.4 }), f = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), m); f.receiveShadow = true; f.position.y = 0.075;
+  G.add(at(mesh(new RoundedBoxGeometry(w + 0.1, 0.1, l + 0.1, 2, 0.03), M.bluep), 0, 0.02, 0), f); for (const s of [-1, 1]) G.add(at(mesh(new RoundedBoxGeometry(0.22, 0.2, l + 0.3, 2, 0.06), M.bar_yellow), s * (w / 2 + 0.08), 0.06, 0)); G.userData = { m, tex: t }; return G;
+}

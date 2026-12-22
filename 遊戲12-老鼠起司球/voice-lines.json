@@ -10,6 +10,8 @@
 "fall2":{"text":"Bye bye, cheese! Try again!","dir":"silly wave goodbye, then cheerful"},
 "narrow":{"text":"Careful... skinny bridge!","dir":"hushed and suspenseful, playful whisper"},
 "blocks":{"text":"Watch out for the blocks!","dir":"playful warning"},
+"walk":{"text":"Follow the curvy boardwalk!","dir":"curious and swaying, playful"},
+"boost":{"text":"Zoom! Super speed!","dir":"thrilled burst of speed"},
 "win":{"text":"You did it! Cheese party!","dir":"huge celebration"},
 "next":{"text":"Next course! Ready? Roll!","dir":"build up then burst"},
 "close":{"text":"Too close! Take a big step back!","dir":"friendly but firm"}}

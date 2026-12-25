@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#55697a">
+<title>小朋友下樓梯</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #55697a; color: #fff; font-family: system-ui, "Noto Sans TC", sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #vig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 55%, transparent 62%, rgba(20,25,40,.28)); }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 5; }
+  video#cam { position: fixed; right: 1.5vmin; bottom: 1.5vmin; width: 16vmin; transform: scaleX(-1); border-radius: 1.5vmin; opacity: .75; display: none; z-index: 3; }
+  .cap { color: #ffd91a; font-weight: 900; -webkit-text-stroke: 1.6vmin #0b0b08; paint-order: stroke fill; }
+  #title { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2.2vmin; padding: 4vmin 6vmin; box-sizing: border-box; background: linear-gradient(90deg, rgba(20,24,32,.55), rgba(20,24,32,0) 62%); }
+  #title h1 { font-size: 11vmin; margin: 0; line-height: 1.1; }
+  #title p { font-size: 3vmin; margin: 0; line-height: 1.7; text-shadow: 0 0 1vmin #000; }
+  .row { display: flex; gap: 2.4vmin; flex-wrap: wrap; }
+  button.big { font: inherit; font-size: 4vmin; padding: 2.2vmin 5vmin; border: 0; border-radius: 2.4vmin; background: #f2b51d; color: #3a2208; font-weight: 800; box-shadow: 0 .8vmin 0 #8a4a1c; }
+  #lv { display: flex; gap: 1.6vmin; align-items: center; } #lv::before { content: '選關'; font-size: 3vmin; font-weight: 700; text-shadow: 0 0 1vmin #000; }
+  #lv button { font: inherit; font-size: 3.6vmin; font-weight: 800; width: 7.4vmin; height: 7.4vmin; min-width: 44px; min-height: 44px; border: 0; border-radius: 50%; background: rgba(243,234,216,.85); color: #3a2208; } #lv button.on { background: #f2b51d; box-shadow: 0 0 0 .6vmin #fff; }
+  button.big.alt { background: #f3ead8; box-shadow: 0 .8vmin 0 #a08c70; }
+  #room { font-size: 2.5vmin; background: rgba(0,0,0,.35); border-radius: 1.6vmin; padding: 1vmin 2.4vmin; }
+  #room b { font-size: 4vmin; letter-spacing: .25em; }
+  #loading { font-size: 2.8vmin; min-height: 1.3em; text-shadow: 0 0 1vmin #000; }
+  #hud { position: fixed; left: 2.4vmin; top: 10vmin; z-index: 4; font-size: 5vmin; display: none; align-items: center; gap: 1.2vmin; }
+  #hud svg { width: 7vmin; height: 7vmin; }
+  #hud .cap { -webkit-text-stroke-width: 1.1vmin; }
+  #hearts { position: fixed; left: 2.4vmin; top: 2vmin; z-index: 4; display: none; gap: .6vmin; } #hearts svg { width: 7vmin; height: 7vmin; transition: transform .25s; } #hearts svg.off path { fill: rgba(40,44,56,.45); } #hearts svg.off { transform: scale(.8); }
+  #floor { position: fixed; right: 2.4vmin; top: 2vmin; z-index: 4; font-size: 5vmin; -webkit-text-stroke-width: 1.1vmin !important; }
+  #cap { position: fixed; left: 0; right: 0; bottom: 7vmin; text-align: center; font-size: 8vmin; z-index: 6; pointer-events: none; opacity: 0; transition: opacity .2s; }
+  #jump { position: fixed; right: 4vmin; bottom: 4vmin; width: 24vmin; height: 24vmin; border-radius: 50%; z-index: 4; display: none; align-items: center; justify-content: center; background: rgba(242,181,29,.75); color: #3a2208; font-size: 7vmin; font-weight: 900; pointer-events: none; }
+  #jump.on { background: #ffd34d; transform: scale(.93); }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas><div id="vig"></div>
+<video id="cam" playsinline muted></video>
+<div id="hearts"></div><div id="hud"><svg viewBox="0 0 40 40"><path d="M3 24 L30 8 Q37 12 37 22 L37 33 L3 33Z" fill="#f7c52e" stroke="#5a3010" stroke-width="2.5" stroke-linejoin="round"/><path d="M3 24H37" stroke="#c98a14" stroke-width="2"/><circle cx="14" cy="29" r="2.4" fill="#c98a14"/><circle cx="27" cy="28" r="3" fill="#c98a14"/><circle cx="28" cy="17" r="2.4" fill="#c98a14"/></svg><span class="cap" id="cnt">0</span></div>
+<div id="floor" class="cap"></div><div id="jump">踩</div>
+<div id="cap" class="cap"></div>
+<div id="title">
+  <h1 class="cap">小朋友下樓梯</h1>
+  <p>左右走動＝小朋友跟著走，踩著樓板一路往下<br>蹲下＝踩破餅乾　　小心頭上的尖刺！<br>手把或鍵盤：左右移動，A（空白鍵）小跳、踩破餅乾</p>
+  <div id="lv"></div>
+  <div class="row"><button class="big" id="btnBody">用身體玩</button><button class="big alt" id="btnTouch">用手指／手把玩</button></div>
+  <div id="room">另一支手機開 vinbcent.github.io/kids-games/pad　代碼 <b id="roomCode">····</b></div>
+  <div id="loading"></div>
+</div>
+<div id="fade"></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="../共用/input.js?v=2"></script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
+<script type="module" src="game.js?v=2"></script>
+</body>
+</html>
